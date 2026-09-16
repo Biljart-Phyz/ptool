@@ -65,30 +65,7 @@ def table_config() -> TableConfig:
 
 
 def main() -> None:
-    """Smoke test: simulate pooltool's classic example shot (pots ball "1")."""
-    import math
+    """Command-line entry point (`ptool`, `ptool --watch ...`)."""
+    from ptool.cli import main as cli_main
 
-    engine = PyEngine()
-    cfg = engine.table_config()
-    print(
-        f"table: {cfg.table_type} {cfg.width:.3f} x {cfg.length:.3f} m, "
-        f"{cfg.pockets} pockets, R={cfg.ball_radius:.4f} m"
-    )
-
-    # pooltool System.example: cue at center, "1" at 3/4 length, struck with
-    # phi=94 deg, V0=1.5, slight draw + english. Documented to pot ball "1".
-    cue_pos = (cfg.width / 2, cfg.length / 2)
-    target_pos = (cfg.width / 2, cfg.length * 0.75)
-    phi = math.radians(94.0)
-    state = TableState(
-        cue_ball_id="cue",
-        balls={
-            "cue": BallState("cue", cue_pos),
-            "1": BallState("1", target_pos),
-        },
-    )
-    outcome = engine.simulate(
-        state,
-        Strike(aim=(math.cos(phi), math.sin(phi)), speed=1.5, spin=Spin(english=-0.3, follow=-0.3)),
-    )
-    print(outcome.summary())
+    cli_main()

@@ -29,6 +29,8 @@ outcome = engine.simulate(
 - `Outcome`: ordered `events` (type, time, ids, balls) + `terminal_state` per ball
   (position, velocity, motion, pocketed, sampled path); shortcut `outcome.potted`.
 - All types are frozen dataclasses with plain tuples — solver-friendly, JSON-serializable.
+  Each input type round-trips through `to_plain()` / `from_plain()` (e.g. `Strike`,
+  `TableState`) for files and the future REST surface.
 - `simulate_batch(state, strikes) -> [Outcome]` [TBD]: bulk evaluation for solver
   workloads; may parallelize internally.
 
@@ -52,16 +54,24 @@ Solvers sweep a large strike space; `PyEngine.simulate_batch(state, strikes)` am
 overhead. Engine-side batching + solver-side concurrency compose (see root
 `AGENTS.md` performance contract).
 
-## Smoke test
+## Smoke test and watch
 
 ```bash
 uv run ptool          # simulates the classic pooltool example shot (pots ball "1")
+uv run ptool --watch  # opens the pooltool viewer on the example shot (esc exits)
+```
+
+`--watch` also takes a JSON file of shots (a list of `{"state": ..., "strike": ...}`
+dicts in `from_plain` format) and plays each sequentially:
+
+```bash
+uv run ptool --watch shots.json   # replay every shot; esc advances to the next
 ```
 
 ## Tests
 
 ```bash
-uv run pytest         # 26 tests: API surface, types, mapping, invariants
+uv run pytest         # 40 tests: API surface, CLI/watch, types, mapping, invariants
 uv run ruff check .   # lint
 ```
 

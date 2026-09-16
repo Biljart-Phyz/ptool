@@ -26,6 +26,13 @@ class Spin:
     english: float = 0.0
     follow: float = 0.0
 
+    def to_plain(self) -> dict:
+        return {"english": self.english, "follow": self.follow}
+
+    @classmethod
+    def from_plain(cls, d: dict) -> Spin:
+        return cls(english=float(d["english"]), follow=float(d["follow"]))
+
 
 @dataclass(frozen=True)
 class Strike:
@@ -46,6 +53,23 @@ class Strike:
     spin: Spin = Spin()
     elevation: float = 0.0
 
+    def to_plain(self) -> dict:
+        return {
+            "aim": list(self.aim),
+            "speed": self.speed,
+            "spin": self.spin.to_plain(),
+            "elevation": self.elevation,
+        }
+
+    @classmethod
+    def from_plain(cls, d: dict) -> Strike:
+        return cls(
+            aim=tuple(d["aim"]),
+            speed=float(d["speed"]),
+            spin=Spin.from_plain(d["spin"]) if "spin" in d else Spin(),
+            elevation=float(d.get("elevation", 0.0)),
+        )
+
 
 @dataclass(frozen=True)
 class BallState:
@@ -59,6 +83,17 @@ class BallState:
     pos: Position
     vel: Velocity | None = None
 
+    def to_plain(self) -> dict:
+        d: dict = {"id": self.id, "pos": list(self.pos)}
+        if self.vel is not None:
+            d["vel"] = list(self.vel)
+        return d
+
+    @classmethod
+    def from_plain(cls, d: dict) -> BallState:
+        vel = tuple(d["vel"]) if "vel" in d else None
+        return cls(id=str(d["id"]), pos=tuple(d["pos"]), vel=vel)
+
 
 @dataclass(frozen=True)
 class TableState:
@@ -66,6 +101,17 @@ class TableState:
 
     balls: Mapping[str, BallState]
     cue_ball_id: str = "cue"
+
+    def to_plain(self) -> dict:
+        return {
+            "cue_ball_id": self.cue_ball_id,
+            "balls": {bid: b.to_plain() for bid, b in self.balls.items()},
+        }
+
+    @classmethod
+    def from_plain(cls, d: dict) -> TableState:
+        balls = {str(k): BallState.from_plain(v) for k, v in d["balls"].items()}
+        return cls(balls=balls, cue_ball_id=str(d.get("cue_ball_id", "cue")))
 
 
 @dataclass(frozen=True)

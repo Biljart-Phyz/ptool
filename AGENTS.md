@@ -5,7 +5,7 @@ engine API contract (see root `AGENTS.md`). Solvers consume nothing but this pac
 public surface — no pooltool types cross the boundary.
 
 Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.table_config`,
-value types in `src/ptool/types.py`; 26 pytest tests green. `simulate_batch` and the
+value types in `src/ptool/types.py`; 40 pytest tests green. `simulate_batch` and the
 REST surface are open work ([TBD], see "Batch & REST" below).
 
 ## Commands
@@ -15,7 +15,9 @@ through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this t
 
 ```sh
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
-uv run pytest         # 26 tests: tests/test_api.py + tests/test_simulate.py
+uv run ptool --watch  # open the pooltool viewer on the example shot (esc exits)
+uv run ptool --watch shots.json  # replay each shot from a JSON file (esc advances)
+uv run pytest         # 40 tests: test_api.py + test_cli.py + test_simulate.py
 uv run ruff check .   # lint
 uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
@@ -34,10 +36,13 @@ src/ptool/
   __init__.py   # public API: PyEngine, simulate, table_config, types, main()
   types.py      # solver-facing value types (frozen dataclasses, plain tuples)
   engine.py     # PyEngine: pooltool mapping in, Outcome/values out
+  cli.py        # CLI entry point: smoke test + --watch (argparse)
+  watch.py      # --watch: simulate a shot/system, open the pooltool viewer
   server.py     # [TBD] FastAPI REST + WebSocket surface over PyEngine
 tests/
   conftest.py         # engine/cfg/example/straight fixtures
   test_api.py         # surface, types, mapping to pooltool defaults, validation
+  test_cli.py         # CLI --watch, JSON shot files, to_plain/from_plain
   test_simulate.py    # invariants over outcomes
 ```
 

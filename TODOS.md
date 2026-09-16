@@ -22,9 +22,6 @@ this project.
 
 ## Must
 
-- [ ] **Watch shots** — user must be able to watch shots. Extend `main()` with CLI args:
-  - `--server` — serve the REST/WebSocket surface (see Should: REST API)
-  - `--watch` — live-shot viewer can be used together with `--server`
 - [ ] **`PyEngine.simulate_batch(state, strikes) -> [Outcome]`** — bulk evaluation so
   solvers amortize overhead over many strikes. May parallelize internally; each strike is
   an independent pooltool run.
@@ -42,6 +39,8 @@ this project.
 ## Could
 
 - [ ] **`WS /events`** — streaming outcome events / solver telemetry over WebSocket.
+- [ ] **Playbook logging** — log solver shots (state + strike) to a JSON "playbook"
+  file so they can be replayed with `ptool --watch playbook.json`.
 - [ ] **Golden fixtures** — JSON parity fixtures in `tests/fixtures/` once `rengine`
   needs a comparison target.
 
@@ -51,6 +50,9 @@ this project.
 
 ## Done
 
+- [x] **Watch shots** — `ptool --watch` (example) and `ptool --watch shots.json`
+  (replay from JSON) now open pooltool's viewer via `pt.show()`. `from_plain()`
+  added to `Spin`, `Strike`, `BallState`, `TableState` for JSON round-trips.
 - [x] **Linter (ruff)** — added as dev dep (`uv add --dev ruff`), configured in
   `pyproject.toml`; `uv run ruff check` / `uv run ruff format` are CI-quality clean.
 
