@@ -1,0 +1,81 @@
+# ptool
+
+The Python billiards engine — an API wrapper around `pooltool-billiards`.
+
+ptool implements the **engine API** (see the root `README.md` / `AGENTS.md` contract):
+solvers (`genetic`, `search`) call `ptool.simulate(state, strike)` and
+`ptool.table_config()`; nothing of pooltool leaks past this package's public surface.
+
+## Engine API
+
+```python
+from ptool import PyEngine
+from ptool.types import BallState, TableState, Strike, Spin
+
+engine = PyEngine()                      # "pocket" | "billiard" | "snooker"
+cfg = engine.table_config()              # geometry + ball params, SI units
+
+state = TableState(
+    cue_ball_id="cue",
+    balls={"cue": BallState("cue", (0.5, 0.6)), "1": BallState("1", (0.9, 0.7))},
+)
+outcome = engine.simulate(state, Strike(aim=(0.3, 0.9), speed=3.0, spin=Spin(english=0.0, follow=0.0)))
+```
+
+- `Strike`: `aim` (unit direction on cloth), `speed` (m/s, cue impact), `spin`
+  (`english` -1..1, `follow` -1..1), `elevation` (radians).
+- `Outcome`: ordered `events` (type, time, ids, balls) + `terminal_state` per ball
+  (position, velocity, motion, pocketed, sampled path); shortcut `outcome.potted`.
+- All types are frozen dataclasses with plain tuples — solver-friendly, JSON-serializable.
+- `simulate_batch(state, strikes) -> [Outcome]` [TBD]: bulk evaluation for solver
+  workloads; may parallelize internally.
+
+## REST API [TBD]
+
+Planned FastAPI surface over `PyEngine` (WebSocket-capable) so solvers can run in
+separate processes/languages:
+
+```bash
+uv run ptool-server    # FastAPI app; host/port TBD
+```
+
+- `POST /simulate` — one strike
+- `POST /simulate_batch` — many strikes [TBD]
+- `GET /table_config` — geometry + ball params
+- `WS /events` — streaming outcome events / solver telemetry [TBD]
+
+## Batch evaluation [TBD]
+
+Solvers sweep a large strike space; `PyEngine.simulate_batch(state, strikes)` amortizes
+overhead. Engine-side batching + solver-side concurrency compose (see root
+`AGENTS.md` performance contract).
+
+## Smoke test
+
+```bash
+uv run ptool          # simulates the classic pooltool example shot (pots ball "1")
+```
+
+## Tests
+
+```bash
+uv run pytest         # 26 tests: API surface, types, mapping, invariants
+```
+
+Tests assert only that **ptool's API runs against pooltool** — public surface, value
+types (frozen, JSON-serializable, no pooltool leaks), correct strike->pooltool mapping
+(aim/speed/spin/elevation all wired), determinism, and gross sanity (example shot pots
+ball "1", untouched balls stay put). Pooltool's own physics fidelity is not re-tested.
+
+## Setup notes
+
+Seems not to work with `pixi`.
+
+```bash
+uv init
+uv add pooltool-billiards --index https://archive.panda3d.org/
+```
+
+But we had to edit `.python-version` lowering to `3.12`.
+
+Guess `uv init` has option to init with lower python version.

@@ -1,0 +1,27 @@
+[project]
+name = "ptool"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Clemens Tolboom", email = "clemens@build2be.nl" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pooltool-billiards>=0.6.0",
+]
+
+[project.scripts]
+ptool = "ptool:main"
+
+[[tool.uv.index]]
+url = "https://archive.panda3d.org/"
+
+[build-system]
+requires = ["uv_build>=0.12.14,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

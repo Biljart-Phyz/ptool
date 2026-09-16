@@ -1,0 +1,105 @@
+# AGENTS.md — engines/ptool
+
+Python engine: wraps `pooltool-billiards` 0.6.0 (the physics **oracle**) and implements the
+engine API contract (see root `AGENTS.md`). Solvers consume nothing but this package's
+public surface — no pooltool types cross the boundary.
+
+Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.table_config`,
+value types in `src/ptool/types.py`; 26 pytest tests green. `simulate_batch` and the
+REST surface are open work ([TBD], see "Batch & REST" below).
+
+## Commands
+
+Run from this directory.
+
+```sh
+uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
+uv run pytest         # 26 tests: tests/test_api.py + tests/test_simulate.py
+uv sync               # install deps from uv.lock
+```
+
+- Python pinned to **3.12** in `.python-version` (pooltool requires <3.14).
+- pooltool-billiards is added via the panda3d archive index:
+  `uv add pooltool-billiards --index https://archive.panda3d.org/`
+- `pixi` does **not** work for this dependency tree.
+- pytest is a dev dependency (`uv add --dev pytest`). Linter not chosen [TBD: ruff].
+- Keep the public API JSON-serializable and pooltool-free — that is the contract.
+
+## Structure
+
+```
+src/ptool/
+  __init__.py   # public API: PyEngine, simulate, table_config, types, main()
+  types.py      # solver-facing value types (frozen dataclasses, plain tuples)
+  engine.py     # PyEngine: pooltool mapping in, Outcome/values out
+  server.py     # [TBD] FastAPI REST + WebSocket surface over PyEngine
+tests/
+  conftest.py         # engine/cfg/example/straight fixtures
+  test_api.py         # surface, types, mapping to pooltool defaults, validation
+  test_simulate.py    # invariants over outcomes
+```
+
+## Strike -> pooltool mapping (src/ptool/engine.py)
+
+| our Strike/type         | pooltool `Cue.set_state` | notes |
+|-------------------------|--------------------------|-------|
+| `aim` (dx, dy)          | `phi = degrees(atan2(dy, dx))` | phi in degrees; 0=+x, 90=+y (foot rail) |
+| `speed`                 | `V0`                     | cue stick impact speed, m/s (not ball speed) |
+| `spin.english` (-1..1)  | `a`                      | -1 rightmost side, +1 leftmost |
+| `spin.follow` (-1..1)   | `b`                      | +1 follow (top), -1 draw (bottom) |
+| `elevation` (rad)       | `theta = degrees(elevation)` | cue inclination above cloth |
+
+- Balls: our `State.pos (x, y)` -> `Ball.create(id, xy=(x, y))` (z sat at R); optional
+  `vel` -> `ball.state.rvw[1]`.
+- Events: pooltool `EventType.name.lower()` (e.g. `ball_ball`, `ball_pocket`,
+  `rolling_stationary`); `EventType.NONE` is filtered; involved ball ids come from agents
+  with `AgentType.BALL`.
+- Terminal: `ball.state.rvw` (r, v, w), motion state int -> name map
+  {0 stationary, 1 spinning, 2 sliding, 3 rolling, 4 pocketed}. Ball `history.states`
+  becomes the sampled `path (t, x, y)`.
+- Everything is deterministic (pure wrapper, no rand/clock); tests assert determinism.
+
+## Batch & REST (open work)
+
+- `PyEngine.simulate_batch(state, strikes) -> [Outcome]` [TBD]: bulk evaluation so
+  solvers (see root `AGENTS.md` performance contract) amortize overhead over many
+  strikes. May parallelize internally - each strike is an independent pooltool run.
+- REST API [TBD]: FastAPI app in `server.py` (WebSocket-capable) wrapping `PyEngine` -
+  `POST /simulate`, `POST /simulate_batch` [TBD], `GET /table_config`; WebSocket channel
+  for streaming events/solver telemetry. Host/port/auth [TBD].
+- The HTTP surface must be JSON-serializable and pooltool-free, same as the import API;
+  the "no pooltool leak" and JSON/float tests guard that contract on both surfaces.
+
+## Domain constants
+
+Coordinate system (matches pooltool): positions `(x, y)`, **long axis = y** (pooltool
+`l`), short axis = x (`w`), cloth z = 0, ball centers z = R.
+
+Ball params — `pooltool.objects.BallParams` defaults (SI):
+
+| param | POOL_GENERIC | SNOOKER_GENERIC | BILLIARD_GENERIC |
+|-------|-------------|-----------------|------------------|
+| m     | 0.170097    | 0.140           | 0.210 |
+| R     | 0.028575    | 0.02619375      | 0.0615/2 |
+| u_s   | 0.2         | 0.5             | 0.2 |
+| u_r   | 0.01        | 0.01            | 0.01 |
+| e_b   | 0.95        | 0.95            | 0.95 |
+| e_c   | 0.85        | 0.85            | 0.85 |
+| f_c   | 0.2         | 0.5             | 0.15 |
+| u_b   | 0.05        | 0.05            | 0.05 |
+| g     | 9.81        | 9.81            | 9.81 |
+
+(`u_sp = u_sp_proportionality * R` with proportionality `10 * 2/5/9`.)
+
+Table specs (`pocket` = 7 ft Showood default): length/width 1.9812 / 0.9906 m, 6 pockets;
+`snooker` 3.5445 / 1.7465 m, 6 pockets; `billiard` 2.84 / 1.42 m, 0 pockets. Sources:
+billiards.colostate.edu physical-properties FAQ; pooltool `objects/ball/params.py`,
+`objects/table/specs.py`.
+
+## Workflow
+
+- Scope engine-API changes to this repo; update root AGENTS/README contract wording if the
+  public shape changes.
+- Run `uv run pytest` after any change; the "no pooltool leak" and JSON/float tests guard
+  the solver contract.
+- Golden fixtures (JSON) for parity land here once `rengine` needs a comparison target.
