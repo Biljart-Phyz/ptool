@@ -18,7 +18,6 @@ from pooltool.objects.table.specs import TableType
 
 from ptool.types import (
     BallEndState,
-    BallState,
     Event,
     Outcome,
     Strike,
@@ -87,9 +86,7 @@ class PyEngine:
             balls=balls,
         )
         if state.cue_ball_id not in state.balls:
-            raise ValueError(
-                f"cue_ball_id '{state.cue_ball_id}' missing from state.balls"
-            )
+            raise ValueError(f"cue_ball_id '{state.cue_ball_id}' missing from state.balls")
         system.cue.cue_ball_id = state.cue_ball_id
         return system
 
@@ -116,10 +113,7 @@ class PyEngine:
             for event in system.events
             if event.event_type is not pt.events.EventType.NONE
         )
-        terminal = {
-            ball_id: self._to_end_state(ball)
-            for ball_id, ball in system.balls.items()
-        }
+        terminal = {ball_id: self._to_end_state(ball) for ball_id, ball in system.balls.items()}
         if cue_ball_id not in terminal:
             terminal[cue_ball_id] = BallEndState(
                 pos=(float("nan"), float("nan")),
@@ -136,9 +130,7 @@ class PyEngine:
             type=event.event_type.name.lower(),
             time=float(event.time),
             ids=tuple(event.ids),
-            balls=tuple(
-                agent.id for agent in event.agents if agent.agent_type == AgentType.BALL
-            ),
+            balls=tuple(agent.id for agent in event.agents if agent.agent_type == AgentType.BALL),
         )
 
     @staticmethod

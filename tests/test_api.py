@@ -5,19 +5,16 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, is_dataclass
 
+import pooltool as pt
 import pytest
 
-import pooltool as pt
 import ptool
-from ptool import PyEngine, simulate, table_config
+from ptool import PyEngine
 from ptool.types import (
     BallEndState,
     BallState,
     Event,
-    Outcome,
-    Spin,
     Strike,
-    TableConfig,
     TableState,
 )
 
@@ -49,7 +46,10 @@ def test_value_types_are_frozen(engine):
         next(iter(shot.terminal_state.values())),
     ):
         assert is_dataclass(obj)
-        assert getattr(obj.__class__, "__dataclass_params__", None) and obj.__class__.__dataclass_params__.frozen, type(obj)
+        assert (
+            getattr(obj.__class__, "__dataclass_params__", None)
+            and obj.__class__.__dataclass_params__.frozen
+        ), type(obj)
 
 
 def _dummy_state(engine) -> TableState:

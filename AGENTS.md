@@ -10,19 +10,21 @@ REST surface are open work ([TBD], see "Batch & REST" below).
 
 ## Commands
 
-Run from this directory.
+Run from this directory. **uv** is the package/project manager — every command goes
+through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this tree).
 
 ```sh
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
 uv run pytest         # 26 tests: tests/test_api.py + tests/test_simulate.py
+uv run ruff check .   # lint
+uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
 ```
 
 - Python pinned to **3.12** in `.python-version` (pooltool requires <3.14).
 - pooltool-billiards is added via the panda3d archive index:
   `uv add pooltool-billiards --index https://archive.panda3d.org/`
-- `pixi` does **not** work for this dependency tree.
-- pytest is a dev dependency (`uv add --dev pytest`). Linter not chosen [TBD: ruff].
+- Dev deps (managed via `uv add --dev`): pytest, ruff.
 - Keep the public API JSON-serializable and pooltool-free — that is the contract.
 
 ## Structure

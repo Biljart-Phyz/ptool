@@ -6,8 +6,8 @@ Units are SI throughout: meters, kilograms, seconds, radians.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 Position = tuple[float, float]  # (x, y) in meters; ball center sits at z = R
 Velocity = tuple[float, float, float]  # (vx, vy, vz) in m/s
@@ -111,13 +111,13 @@ class Outcome:
     @property
     def potted(self) -> frozenset[str]:
         """Ids of all balls captured in a pocket."""
-        return frozenset(
-            ball_id for ball_id, end in self.terminal_state.items() if end.pocketed
-        )
+        return frozenset(ball_id for ball_id, end in self.terminal_state.items() if end.pocketed)
 
     def summary(self) -> str:
         lines = [
-            f"Shot outcome: {len(self.events)} events, t={self.events[-1].time:.3f}s" if self.events else "Shot outcome: no events",
+            f"Shot outcome: {len(self.events)} events, t={self.events[-1].time:.3f}s"
+            if self.events
+            else "Shot outcome: no events",
         ]
         if self.potted:
             lines.append(f"  potted: {', '.join(sorted(self.potted))}")

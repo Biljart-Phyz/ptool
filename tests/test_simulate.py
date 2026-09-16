@@ -54,7 +54,7 @@ def test_straight_shot_moves_object_ball(engine, straight_state, straight_strike
 
 def test_stationary_ball_has_no_velocity(engine, straight_state, straight_strike):
     outcome = engine.simulate(straight_state, straight_strike)
-    for ball_id, end in outcome.terminal_state.items():
+    for _ball_id, end in outcome.terminal_state.items():
         if end.motion == "stationary":
             assert end.vel == pytest.approx((0, 0, 0), abs=1e-9)
 
@@ -105,9 +105,7 @@ def test_speed_changes_outcome(engine, straight_state):
 
 def test_elevation_changes_outcome(engine, straight_state):
     a = engine.simulate(straight_state, Strike(aim=(0, 1), speed=3.0, elevation=0.0))
-    b = engine.simulate(
-        straight_state, Strike(aim=(0, 1), speed=3.0, elevation=0.2)
-    )
+    b = engine.simulate(straight_state, Strike(aim=(0, 1), speed=3.0, elevation=0.2))
     assert a != b
 
 
@@ -121,9 +119,7 @@ def test_velocity_input_is_used(engine, cfg):
     moving = TableState(
         cue_ball_id="cue",
         balls={
-            "cue": BallState(
-                "cue", (cfg.width / 2, cfg.length / 2), vel=(3.0, 0.0, 0.0)
-            ),
+            "cue": BallState("cue", (cfg.width / 2, cfg.length / 2), vel=(3.0, 0.0, 0.0)),
         },
     )
     still = engine.simulate(state, Strike(aim=(0, 1), speed=0.5))

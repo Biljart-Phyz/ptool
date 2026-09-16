@@ -12,14 +12,16 @@ solvers (`genetic`, `search`) call `ptool.simulate(state, strike)` and
 from ptool import PyEngine
 from ptool.types import BallState, TableState, Strike, Spin
 
-engine = PyEngine()                      # "pocket" | "billiard" | "snooker"
-cfg = engine.table_config()              # geometry + ball params, SI units
+engine = PyEngine()  # "pocket" | "billiard" | "snooker"
+cfg = engine.table_config()  # geometry + ball params, SI units
 
 state = TableState(
     cue_ball_id="cue",
     balls={"cue": BallState("cue", (0.5, 0.6)), "1": BallState("1", (0.9, 0.7))},
 )
-outcome = engine.simulate(state, Strike(aim=(0.3, 0.9), speed=3.0, spin=Spin(english=0.0, follow=0.0)))
+outcome = engine.simulate(
+    state, Strike(aim=(0.3, 0.9), speed=3.0, spin=Spin(english=0.0, follow=0.0))
+)
 ```
 
 - `Strike`: `aim` (unit direction on cloth), `speed` (m/s, cue impact), `spin`
@@ -60,6 +62,7 @@ uv run ptool          # simulates the classic pooltool example shot (pots ball "
 
 ```bash
 uv run pytest         # 26 tests: API surface, types, mapping, invariants
+uv run ruff check .   # lint
 ```
 
 Tests assert only that **ptool's API runs against pooltool** — public surface, value
