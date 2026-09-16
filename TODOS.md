@@ -26,13 +26,7 @@ this project.
 
 ## Should
 
-- [ ] **REST API** — FastAPI app in `server.py` (WebSocket-capable) wrapping `PyEngine`:
-  - `POST /simulate` — one strike
-  - `POST /simulate_batch` — many strikes (depends on `simulate_batch`)
-  - `GET /table_config` — geometry + ball params
-  - Host/port/auth config
-  - HTTP surface must be JSON-serializable and pooltool-free, same as the import API
-    ("no pooltool leak" / JSON tests guard both surfaces).
+- [ ] (empty — next up: WebSocket channel, playbook logging, golden fixtures)
 
 ## Could
 
@@ -48,6 +42,11 @@ this project.
 
 ## Done
 
+- [x] **REST API** — FastAPI app in `server.py` wrapping `PyEngine`: `GET /table_config`,
+  `POST /simulate`, `POST /simulate_batch` (all plain-dict, JSON-serializable,
+  pooltool-free); optional `X-API-Key` auth and host/port config
+  (`ptool-server --host/--port` or `PTOOL_HOST`/`PTOOL_PORT`); 12 tests (contract,
+  validation, auth, no-pooltool-leak).
 - [x] **`simulate_batch`** — `PyEngine.simulate_batch(state, strikes) -> [Outcome]` (and
   module-level `ptool.simulate_batch`) bulk-evaluates strikes against one state via a
   serial loop over independent pooltool runs; deterministic, 7 tests added (empty,

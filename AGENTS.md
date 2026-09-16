@@ -5,8 +5,9 @@ engine API contract (see root `AGENTS.md`). Solvers consume nothing but this pac
 public surface — no pooltool types cross the boundary.
 
 Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.simulate_batch`,
-`PyEngine.table_config`, value types in `src/ptool/types.py`; 47 pytest tests green. The
-REST surface is open work ([TBD], see "Batch & REST" below).
+`PyEngine.table_config`, the `server.py` REST surface, value types in `src/ptool/types.py`;
+59 pytest tests green. The WebSocket surface is open work ([TBD], see "Batch & REST"
+below).
 
 ## Commands
 
@@ -17,7 +18,7 @@ through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this t
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
 uv run ptool --watch  # open the pooltool viewer on the example shot (esc exits)
 uv run ptool --watch shots.json  # replay each shot from a JSON file (esc advances)
-uv run pytest         # 47 tests: test_api.py + test_cli.py + test_simulate.py
+uv run pytest         # 59 tests: test_api.py + test_cli.py + test_simulate.py + test_server.py
 uv run ruff check .   # lint
 uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
@@ -38,12 +39,13 @@ src/ptool/
   engine.py     # PyEngine: pooltool mapping in, Outcome/values out
   cli.py        # CLI entry point: smoke test + --watch (argparse)
   watch.py      # --watch: simulate a shot/system, open the pooltool viewer
-  server.py     # [TBD] FastAPI REST + WebSocket surface over PyEngine
+  server.py     # FastAPI REST surface over PyEngine (optional X-API-Key auth)
 tests/
   conftest.py         # engine/cfg/example/straight fixtures
   test_api.py         # surface, types, mapping to pooltool defaults, validation
   test_cli.py         # CLI --watch, JSON shot files, to_plain/from_plain
   test_simulate.py    # invariants over outcomes
+  test_server.py      # REST surface: contract, validation, no-pooltool-leak, auth
 ```
 
 ## Strike -> pooltool mapping (src/ptool/engine.py)
@@ -66,15 +68,16 @@ tests/
   becomes the sampled `path (t, x, y)`.
 - Everything is deterministic (pure wrapper, no rand/clock); tests assert determinism.
 
-## Batch & REST (open work)
+## Batch & REST
 
 - `PyEngine.simulate_batch(state, strikes) -> [Outcome]` is implemented (serial loop
   over independent pooltool runs; determinism tested). Parallelization remains possible —
   each strike is an independent pooltool run.
-- REST API [TBD]: FastAPI app in `server.py` (WebSocket-capable) wrapping `PyEngine` -
-  `POST /simulate`, `POST /simulate_batch` (depends on `simulate_batch`, now available),
-  `GET /table_config`; WebSocket channel for streaming events/solver telemetry. Host/port/
-  auth [TBD].
+- REST API implemented: FastAPI app in `server.py` wrapping `PyEngine` — `POST /simulate`,
+  `POST /simulate_batch`, `GET /table_config`, plus optional `X-API-Key` auth
+  (`create_app(api_key=...)` / `PTOOL_API_KEY` env) and host/port via
+  `ptool-server --host/--port` (or `PTOOL_HOST`/`PTOOL_PORT`). Open work: the WebSocket
+  channel (`WS /events`) for streaming events/solver telemetry.
 - The HTTP surface must be JSON-serializable and pooltool-free, same as the import API;
   the "no pooltool leak" and JSON/float tests guard that contract on both surfaces.
 

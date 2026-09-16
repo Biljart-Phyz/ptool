@@ -34,19 +34,26 @@ outcome = engine.simulate(
 - `simulate_batch(state, strikes) -> [Outcome]`: bulk evaluation for solver workloads —
   runs `simulate` for each strike against the same state, one outcome per strike in order.
 
-## REST API [TBD]
+## REST API
 
-Planned FastAPI surface over `PyEngine` (WebSocket-capable) so solvers can run in
-separate processes/languages:
+FastAPI surface over `PyEngine` (WebSocket-capable) so solvers can run in separate
+processes/languages:
 
 ```bash
-uv run ptool-server    # FastAPI app; host/port TBD
+uv run ptool-server                       # default: http://127.0.0.1:8000
+uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
 ```
 
-- `POST /simulate` — one strike
-- `POST /simulate_batch` — many strikes [TBD]
-- `GET /table_config` — geometry + ball params
+- `GET /table_config` — geometry + ball params (plain dict, `TableConfig.to_plain()`)
+- `POST /simulate` — `{"state": {...}, "strike": {...}}` in `from_plain` format → one
+  `Outcome` as plain dict
+- `POST /simulate_batch` — `{"state": {...}, "strikes": [...]}` → list of `Outcome` dicts
 - `WS /events` — streaming outcome events / solver telemetry [TBD]
+
+Auth is optional: set `--api-key` (or the `PTOOL_API_KEY` env var) and every endpoint
+requires it in the `X-API-Key` header. Host/port default to `PTOOL_HOST`/`PTOOL_PORT`
+(env) falling back to `127.0.0.1:8000`. The HTTP surface is JSON-serializable and
+pooltool-free, same as the import API.
 
 ## Batch evaluation
 
@@ -71,7 +78,7 @@ uv run ptool --watch shots.json   # replay every shot; esc advances to the next
 ## Tests
 
 ```bash
-uv run pytest         # 47 tests: API surface, CLI/watch, types, mapping, invariants
+uv run pytest         # 59 tests: API surface, CLI/watch, types, mapping, invariants, REST
 uv run ruff check .   # lint
 ```
 
