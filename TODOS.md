@@ -38,7 +38,15 @@ this project.
 
 ## Would
 
-- [ ] (nothing yet — backburner ideas land here)
+- [ ] **Per-request table type** — REST API accepts `table_type` (pocket/snooker/billiard)
+  per `POST /simulate` / `POST /simulate_batch` request instead of locking the server to
+  one engine at startup. Server lazily caches one `PyEngine` per type; pooltool's
+  `default_specs_from_table_type` is called on demand.
+- [ ] **Custom table dimensions** — expose pooltool's `Table.from_table_specs(...)` so
+  solvers can simulate on non-default table sizes (e.g. a club's match 3-cushion or
+  carom table) via `POST /table_config` with explicit `length`, `width`, pocket/cushion
+  params, or a `POST /simulate` with a full `TableConfig` override. Requires extending
+  the pydantic models and the public API surface.
 
 ## Done
 
