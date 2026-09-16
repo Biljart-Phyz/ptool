@@ -6,11 +6,25 @@ done, move it to **Done**. Tracked from `AGENTS.md` / `README.md` `[TBD]` marker
 All commands run through **uv** (`uv run ...`) — uv is the package/project manager for
 this project.
 
+## How to work a todo
+
+1. Pick one item; keep its checkbox `[ ]` until the work is done **and** verified.
+2. Follow the conventions in `AGENTS.md`:
+   - Use `uv run` for every command (never bare `python`/`pip`/`pixi`).
+   - Keep the public API (import + HTTP) JSON-serializable and pooltool-free — the
+     "no pooltool leak" / JSON/float tests guard that contract.
+   - Always verify after a change: `uv run pytest` and `uv run ruff check .` (plus
+     `uv run ruff format .` if touched).
+3. When done, move the item to the **Done** section at the bottom of this file, keep a
+   one-line summary of what shipped, and un-tick (or tick) boxes as appropriate.
+4. If the public shape changed, update the root `AGENTS.md` / `README.md` contract
+   wording and refresh any stale `[TBD]` markers here.
+
 ## Must
 
 - [ ] **Watch shots** — user must be able to watch shots. Extend `main()` with CLI args:
   - `--server` — serve the REST/WebSocket surface (see Should: REST API)
-  - `--watch` — live-shot viewer
+  - `--watch` — live-shot viewer can be used together with `--server`
 - [ ] **`PyEngine.simulate_batch(state, strikes) -> [Outcome]`** — bulk evaluation so
   solvers amortize overhead over many strikes. May parallelize internally; each strike is
   an independent pooltool run.
