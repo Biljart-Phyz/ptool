@@ -22,9 +22,7 @@ this project.
 
 ## Must
 
-- [ ] **`PyEngine.simulate_batch(state, strikes) -> [Outcome]`** — bulk evaluation so
-  solvers amortize overhead over many strikes. May parallelize internally; each strike is
-  an independent pooltool run.
+(empty)
 
 ## Should
 
@@ -50,6 +48,10 @@ this project.
 
 ## Done
 
+- [x] **`simulate_batch`** — `PyEngine.simulate_batch(state, strikes) -> [Outcome]` (and
+  module-level `ptool.simulate_batch`) bulk-evaluates strikes against one state via a
+  serial loop over independent pooltool runs; deterministic, 7 tests added (empty,
+  matches sequential `simulate`, order, determinism, state not mutated).
 - [x] **Watch shots** — `ptool --watch` (example) and `ptool --watch shots.json`
   (replay from JSON) now open pooltool's viewer via `pt.show()`. `from_plain()`
   added to `Spin`, `Strike`, `BallState`, `TableState` for JSON round-trips.

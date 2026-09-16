@@ -71,6 +71,10 @@ class PyEngine:
         """Run physics on a strike and return the ordered events + terminal state."""
         return self._to_outcome(self._run(state, strike), state.cue_ball_id)
 
+    def simulate_batch(self, state: TableState, strikes: list[Strike]) -> list[Outcome]:
+        """Simulate many strikes against the same table state and return one outcome each."""
+        return [self.simulate(state, strike) for strike in strikes]
+
     def _build_system(self, state: TableState) -> pt.System:
         balls: dict[str, pt.Ball] = {}
         for ball_state in state.balls.values():

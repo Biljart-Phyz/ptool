@@ -5,9 +5,10 @@ pooltool-billiards. Solvers (`genetic`, `search`) consume this package's public
 surface only — nothing of pooltool leaks through.
 
 Public API:
-- ``PyEngine`` — the engine; ``simulate(state, strike) -> outcome`` and
-  ``table_config() -> TableConfig``.
-- Module-level ``simulate`` / ``table_config`` on a lazily-created default engine.
+- ``PyEngine`` — the engine; ``simulate(state, strike) -> outcome``,
+  ``simulate_batch(state, strikes) -> outcomes`` and ``table_config() -> TableConfig``.
+- Module-level ``simulate`` / ``simulate_batch`` / ``table_config`` on a lazily-created
+  default engine.
 - Value types in the ``types`` module (``Strike``, ``TableState``, ``Outcome``, ...).
 """
 
@@ -30,6 +31,7 @@ from ptool.types import (
 __all__ = [
     "PyEngine",
     "simulate",
+    "simulate_batch",
     "table_config",
     "Spin",
     "Strike",
@@ -57,6 +59,11 @@ def _engine() -> PyEngine:
 def simulate(state: TableState, strike: Strike) -> Outcome:
     """Simulate a strike on a state using the default engine."""
     return _engine().simulate(state, strike)
+
+
+def simulate_batch(state: TableState, strikes: list[Strike]) -> list[Outcome]:
+    """Simulate many strikes against the same table state using the default engine."""
+    return _engine().simulate_batch(state, strikes)
 
 
 def table_config() -> TableConfig:

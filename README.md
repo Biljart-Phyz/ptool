@@ -31,8 +31,8 @@ outcome = engine.simulate(
 - All types are frozen dataclasses with plain tuples — solver-friendly, JSON-serializable.
   Each input type round-trips through `to_plain()` / `from_plain()` (e.g. `Strike`,
   `TableState`) for files and the future REST surface.
-- `simulate_batch(state, strikes) -> [Outcome]` [TBD]: bulk evaluation for solver
-  workloads; may parallelize internally.
+- `simulate_batch(state, strikes) -> [Outcome]`: bulk evaluation for solver workloads —
+  runs `simulate` for each strike against the same state, one outcome per strike in order.
 
 ## REST API [TBD]
 
@@ -48,7 +48,7 @@ uv run ptool-server    # FastAPI app; host/port TBD
 - `GET /table_config` — geometry + ball params
 - `WS /events` — streaming outcome events / solver telemetry [TBD]
 
-## Batch evaluation [TBD]
+## Batch evaluation
 
 Solvers sweep a large strike space; `PyEngine.simulate_batch(state, strikes)` amortizes
 overhead. Engine-side batching + solver-side concurrency compose (see root
@@ -71,7 +71,7 @@ uv run ptool --watch shots.json   # replay every shot; esc advances to the next
 ## Tests
 
 ```bash
-uv run pytest         # 40 tests: API surface, CLI/watch, types, mapping, invariants
+uv run pytest         # 47 tests: API surface, CLI/watch, types, mapping, invariants
 uv run ruff check .   # lint
 ```
 

@@ -149,3 +149,57 @@ def test_snooker_table_simulates(engine):
     )
     outcome = snooker.simulate(state, Strike(aim=(0, 1), speed=2.0))
     assert len(outcome.events) > 0
+
+
+# --- simulate_batch ---
+
+
+def test_batch_empty_list(engine, straight_state):
+    assert engine.simulate_batch(straight_state, []) == []
+
+
+def test_batch_matches_sequential(engine, example_state, example_strike):
+    strikes = [
+        example_strike,
+        Strike(aim=(0, 1), speed=2.0),
+        Strike(aim=(1, 0), speed=3.0, spin=Spin(follow=0.5)),
+    ]
+    batch = engine.simulate_batch(example_state, strikes)
+    assert len(batch) == 3
+    for outcome, strike in zip(batch, strikes, strict=True):
+        assert outcome == engine.simulate(example_state, strike)
+
+
+def test_batch_deterministic(engine, straight_state):
+    strikes = [Strike(aim=(0, 1), speed=s) for s in [1.0, 2.0, 3.0]]
+    a = engine.simulate_batch(straight_state, strikes)
+    b = engine.simulate_batch(straight_state, strikes)
+    assert a == b
+
+
+def test_batch_different_strikes_differ(engine, straight_state):
+    strikes = [Strike(aim=(0, 1), speed=2.0), Strike(aim=(0, 1), speed=5.0)]
+    outcomes = engine.simulate_batch(straight_state, strikes)
+    assert outcomes[0] != outcomes[1]
+
+
+def test_batch_single_strike(engine, example_state, example_strike):
+    batch = engine.simulate_batch(example_state, [example_strike])
+    assert len(batch) == 1
+    assert batch[0] == engine.simulate(example_state, example_strike)
+
+
+def test_batch_state_not_mutated(engine, example_state):
+    strikes = [Strike(aim=(0, 1), speed=2.0), Strike(aim=(1, 0), speed=3.0)]
+    snapshot = {i: b.pos for i, b in example_state.balls.items()}
+    engine.simulate_batch(example_state, strikes)
+    assert {i: b.pos for i, b in example_state.balls.items()} == snapshot
+
+
+def test_module_simulate_batch(example_state):
+    strikes = [Strike(aim=(0, 1), speed=1.0), Strike(aim=(0, 1), speed=4.0)]
+    from ptool import simulate_batch
+
+    module_batch = simulate_batch(example_state, strikes)
+    engine_batch = PyEngine().simulate_batch(example_state, strikes)
+    assert module_batch == engine_batch

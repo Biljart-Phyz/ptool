@@ -4,9 +4,9 @@ Python engine: wraps `pooltool-billiards` 0.6.0 (the physics **oracle**) and imp
 engine API contract (see root `AGENTS.md`). Solvers consume nothing but this package's
 public surface — no pooltool types cross the boundary.
 
-Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.table_config`,
-value types in `src/ptool/types.py`; 40 pytest tests green. `simulate_batch` and the
-REST surface are open work ([TBD], see "Batch & REST" below).
+Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.simulate_batch`,
+`PyEngine.table_config`, value types in `src/ptool/types.py`; 47 pytest tests green. The
+REST surface is open work ([TBD], see "Batch & REST" below).
 
 ## Commands
 
@@ -17,7 +17,7 @@ through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this t
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
 uv run ptool --watch  # open the pooltool viewer on the example shot (esc exits)
 uv run ptool --watch shots.json  # replay each shot from a JSON file (esc advances)
-uv run pytest         # 40 tests: test_api.py + test_cli.py + test_simulate.py
+uv run pytest         # 47 tests: test_api.py + test_cli.py + test_simulate.py
 uv run ruff check .   # lint
 uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
@@ -68,12 +68,13 @@ tests/
 
 ## Batch & REST (open work)
 
-- `PyEngine.simulate_batch(state, strikes) -> [Outcome]` [TBD]: bulk evaluation so
-  solvers (see root `AGENTS.md` performance contract) amortize overhead over many
-  strikes. May parallelize internally - each strike is an independent pooltool run.
+- `PyEngine.simulate_batch(state, strikes) -> [Outcome]` is implemented (serial loop
+  over independent pooltool runs; determinism tested). Parallelization remains possible —
+  each strike is an independent pooltool run.
 - REST API [TBD]: FastAPI app in `server.py` (WebSocket-capable) wrapping `PyEngine` -
-  `POST /simulate`, `POST /simulate_batch` [TBD], `GET /table_config`; WebSocket channel
-  for streaming events/solver telemetry. Host/port/auth [TBD].
+  `POST /simulate`, `POST /simulate_batch` (depends on `simulate_batch`, now available),
+  `GET /table_config`; WebSocket channel for streaming events/solver telemetry. Host/port/
+  auth [TBD].
 - The HTTP surface must be JSON-serializable and pooltool-free, same as the import API;
   the "no pooltool leak" and JSON/float tests guard that contract on both surfaces.
 
