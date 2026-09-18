@@ -21,6 +21,14 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         metavar="SHOTS.json",
         help="watch the example shot, or play each shot from a JSON file",
     )
+
+    parser.add_argument(
+        "--table-type", 
+        choices=("pocket", "billiard", "snooker"),
+        default="pocket",
+        help="type of the billiards table (defaults to 'pocket')",
+    )
+
     return parser.parse_args(argv)
 
 

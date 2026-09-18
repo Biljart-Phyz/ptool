@@ -26,7 +26,11 @@ this project.
 
 ## Should
 
-- [ ] (empty — next up: WebSocket channel, playbook logging, golden fixtures)
+- [ ] API must rename pooltool.pocket into pool and vice versa (people know pool better then pocket)
+- [ ] REST API should expose table types: pool, snooker, billiard
+- [ ] REST API should expose game types: 8-ball, 9-ball, english, carom, 3 cushion, etc
+- [ ] REST API should list arguments
+- [ ] REST API should list response types ... no need to cast
 
 ## Could
 

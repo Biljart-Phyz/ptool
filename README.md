@@ -41,6 +41,7 @@ processes/languages:
 
 ```bash
 uv run ptool-server                       # default: http://127.0.0.1:8000
+uv run ptool-server --table-type billiard
 uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
 ```
 

@@ -25,7 +25,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from ptool.engine import PyEngine
-from ptool.types import BallState, Spin, Strike, TableState
+from ptool.types import BallState, Outcome, Spin, Strike, TableConfig, TableState
 
 
 class SpinModel(BaseModel):
@@ -78,13 +78,13 @@ def _to_state(model: TableStateModel) -> TableState:
     return TableState(balls=balls, cue_ball_id=model.cue_ball_id)
 
 
-def create_app(engine: PyEngine | None = None, api_key: str | None = None) -> FastAPI:
+def create_app(engine: PyEngine | None = None, api_key: str | None = None, table_type: str = "pocket") -> FastAPI:
     """Build the FastAPI app wrapping ``engine`` (defaults to a fresh ``PyEngine``).
 
     If ``api_key`` is truthy (or ``PTOOL_API_KEY`` is set), every endpoint requires it
     in the ``X-API-Key`` header.
     """
-    engine = engine or PyEngine()
+    engine = engine or PyEngine(table_type=table_type)
     api_key = api_key if api_key else os.environ.get("PTOOL_API_KEY")
 
     dependencies = []
@@ -111,16 +111,16 @@ def create_app(engine: PyEngine | None = None, api_key: str | None = None) -> Fa
         }
 
     @app.get("/table_config")
-    def table_config() -> dict:
-        return engine.table_config().to_plain()
+    def table_config() -> TableConfig:
+        return engine.table_config() #.to_plain()
 
     @app.post("/simulate")
-    def simulate(request: SimulateRequest) -> dict:
+    def simulate(request: SimulateRequest) -> Outcome:
         try:
             outcome = engine.simulate(_to_state(request.state), _to_strike(request.strike))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return _asdict(outcome)
+        return outcome
 
     @app.post("/simulate_batch")
     def simulate_batch(request: SimulateBatchRequest) -> list[dict]:
@@ -152,9 +152,15 @@ def main() -> None:
         default=os.environ.get("PTOOL_API_KEY"),
         help="require this key in the X-API-Key header (defaults to PTOOL_API_KEY env)",
     )
+    parser.add_argument(
+        "--table-type", 
+        choices=("pocket", "billiard", "snooker"),
+        default="pocket",
+        help="type of the billiards table (defaults to 'pocket')",
+    )
     args = parser.parse_args()
 
-    app = create_app(api_key=args.api_key)
+    app = create_app(api_key=args.api_key, table_type=args.table_type)
     uvicorn.run(app, host=args.host, port=args.port)
 
 
