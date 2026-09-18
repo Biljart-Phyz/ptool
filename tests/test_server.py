@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 from fastapi.encoders import jsonable_encoder
@@ -136,3 +137,70 @@ def test_no_auth_when_key_disabled(client, cfg):
         "strike": {"aim": [0, 1], "speed": 1.0},
     }
     assert client.post("/simulate", json=payload).status_code == 200
+
+
+def test_requests_are_logged(client, example_state, example_strike, caplog):
+    payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
+    with caplog.at_level(logging.INFO, logger="ptool.server"):
+        resp = client.post("/simulate", json=payload)
+    assert resp.status_code == 200
+    assert resp.headers["X-Request-Id"]
+    messages = [r.getMessage() for r in caplog.records]
+    assert any(
+        m.startswith("request ") and "POST /simulate" in m and '"speed":1.5' in m for m in messages
+    )
+    assert any(m.startswith("response ") and "status=200" in m for m in messages)
+
+
+def test_invalid_request_is_logged(client, caplog):
+    with caplog.at_level(logging.INFO, logger="ptool.server"):
+        resp = client.post("/simulate", json={"state": {"balls": {}}, "strike": {"aim": [0]}})
+    assert resp.status_code == 422
+    assert any("status=422" in r.getMessage() for r in caplog.records)
+
+
+def test_client_supplied_request_id_is_honored(client, cfg):
+    payload = {
+        "state": {
+            "cue_ball_id": "cue",
+            "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+        },
+        "strike": {"aim": [0, 1], "speed": 1.0},
+    }
+    resp = client.post("/simulate", json=payload, headers={"X-Request-Id": "bug-42"})
+    assert resp.status_code == 200
+    assert resp.headers["X-Request-Id"] == "bug-42"
+
+
+def test_logging_can_be_disabled(engine, example_state, example_strike, caplog):
+    quiet = TestClient(create_app(engine=engine, log_requests=False))
+    payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
+    with caplog.at_level(logging.INFO, logger="ptool.server"):
+        resp = quiet.post("/simulate", json=payload)
+    assert resp.status_code == 200
+    assert "X-Request-Id" not in resp.headers
+    assert not any(r.name == "ptool.server" for r in caplog.records)
+
+
+def test_simulate_batch_with_custom_cue_ball_id(client):
+    """Regression: cue_ball_id must be set before pooltool instantiates the System,
+    so non-'cue' cue ball ids work over REST too."""
+    payload = {
+        "state": {
+            "balls": {
+                "white": {"id": "white", "pos": [1.5, 0.7]},
+                "red": {"id": "red", "pos": [0.9, 0.9]},
+                "yellow": {"id": "yellow", "pos": [1.8, 0.3]},
+            },
+            "cue_ball_id": "yellow",
+        },
+        "strikes": [
+            {"aim": [1.0, 0.0], "speed": 1.0},
+            {"aim": [1.0, 0.0], "speed": 2.0},
+            {"aim": [1.0, 0.0], "speed": 3.0},
+        ],
+    }
+    resp = client.post("/simulate_batch", json=payload)
+    assert resp.status_code == 200
+    assert len(resp.json()) == 3
+    assert all("yellow" in o["terminal_state"] for o in resp.json())

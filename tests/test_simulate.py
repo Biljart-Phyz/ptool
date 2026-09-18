@@ -203,3 +203,25 @@ def test_module_simulate_batch(example_state):
     module_batch = simulate_batch(example_state, strikes)
     engine_batch = PyEngine().simulate_batch(example_state, strikes)
     assert module_batch == engine_batch
+
+
+def test_cue_ball_id_need_not_be_named_cue(engine):
+    """Non-'cue' ball ids work (regression: pooltool validates cue_ball_id at System
+    construction, so it must be set before instancing)."""
+    state = TableState(
+        cue_ball_id="yellow",
+        balls={
+            "white": BallState("white", (1.5, 0.7)),
+            "red": BallState("red", (0.9, 0.9)),
+            "yellow": BallState("yellow", (1.8, 0.3)),
+        },
+    )
+    outcome = engine.simulate(state, Strike(aim=(1.0, 0.0), speed=1.0))
+    assert outcome.terminal_state["yellow"].pos != pytest.approx((1.8, 0.3))
+
+    strikes = [Strike(aim=(1.0, 0.0), speed=s) for s in (1.0, 2.0, 3.0)]
+    batch = engine.simulate_batch(state, strikes)
+    assert len(batch) == 3
+    assert [o.terminal_state["yellow"].pos for o in batch] == [
+        engine.simulate(state, s).terminal_state["yellow"].pos for s in strikes
+    ]

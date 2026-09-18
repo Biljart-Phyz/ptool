@@ -76,8 +76,14 @@ tests/
 - REST API implemented: FastAPI app in `server.py` wrapping `PyEngine` — `POST /simulate`,
   `POST /simulate_batch`, `GET /table_config`, plus optional `X-API-Key` auth
   (`create_app(api_key=...)` / `PTOOL_API_KEY` env) and host/port via
-  `ptool-server --host/--port` (or `PTOOL_HOST`/`PTOOL_PORT`). Open work: the WebSocket
-  channel (`WS /events`) for streaming events/solver telemetry.
+  `ptool-server --host/--port` (or `PTOOL_HOST`/`PTOOL_PORT`).
+- Request logging (on by default): an ASGI middleware logs every HTTP request to the
+  `ptool.server` logger — request id (inbound `X-Request-Id` honored and echoed back),
+  method, path, client, body (truncated at 32768 chars), then response status + duration
+  (500s logged with traceback). Toggle with `create_app(log_requests=...)`,
+  `PTOOL_LOG_REQUESTS=false`, or `ptool-server --no-log-requests`. Intended for
+  diagnosing client-reported bugs.
+- Open work: the WebSocket channel (`WS /events`) for streaming events/solver telemetry.
 - The HTTP surface must be JSON-serializable and pooltool-free, same as the import API;
   the "no pooltool leak" and JSON/float tests guard that contract on both surfaces.
 

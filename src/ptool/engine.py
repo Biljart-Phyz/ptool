@@ -76,6 +76,9 @@ class PyEngine:
         return [self.simulate(state, strike) for strike in strikes]
 
     def _build_system(self, state: TableState) -> pt.System:
+        if state.cue_ball_id not in state.balls:
+            raise ValueError(f"cue_ball_id '{state.cue_ball_id}' missing from state.balls")
+
         balls: dict[str, pt.Ball] = {}
         for ball_state in state.balls.values():
             x, y = ball_state.pos
@@ -84,14 +87,13 @@ class PyEngine:
                 ball.state.rvw[1] = list(ball_state.vel)
             balls[ball_state.id] = ball
 
+        cue = pt.Cue.default()
+        cue.cue_ball_id = state.cue_ball_id
         system = pt.System(
-            cue=pt.Cue.default(),
+            cue=cue,
             table=self._table,
             balls=balls,
         )
-        if state.cue_ball_id not in state.balls:
-            raise ValueError(f"cue_ball_id '{state.cue_ball_id}' missing from state.balls")
-        system.cue.cue_ball_id = state.cue_ball_id
         return system
 
     def _run(self, state: TableState, strike: Strike) -> pt.System:
