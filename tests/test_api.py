@@ -53,10 +53,9 @@ def test_value_types_are_frozen(engine):
 
 
 def _dummy_state(engine) -> TableState:
-    cfg = engine.table_config()
     return TableState(
         cue_ball_id="cue",
-        balls={"cue": BallState("cue", (cfg.width / 2, cfg.length / 2))},
+        balls={"cue": BallState("cue", (0.0, 0.0))},
     )
 
 
@@ -91,6 +90,14 @@ def test_table_config_matches_pooltool_defaults(engine):
     assert cfg.g == pytest.approx(params.g)
 
 
+def test_table_config_exposes_centered_cloth_bounds(engine):
+    cfg = engine.table_config()
+    assert (cfg.x_min, cfg.x_max) == (-cfg.width / 2, cfg.width / 2)
+    assert (cfg.y_min, cfg.y_max) == (-cfg.length / 2, cfg.length / 2)
+    assert cfg.to_plain()["x_max"] == cfg.width / 2
+    assert cfg.to_plain()["y_max"] == cfg.length / 2
+
+
 def test_module_functions_match_engine(example_state, example_strike):
     a = ptool.simulate(example_state, example_strike)
     b = PyEngine().simulate(example_state, example_strike)
@@ -104,20 +111,37 @@ def test_unknown_table_type_raises():
 
 
 def test_zero_aim_raises(engine):
-    cfg = engine.table_config()
     state = TableState(
         cue_ball_id="cue",
-        balls={"cue": BallState("cue", (cfg.width / 2, cfg.length / 2))},
+        balls={"cue": BallState("cue", (0.0, 0.0))},
     )
     with pytest.raises(ValueError):
         engine.simulate(state, Strike(aim=(0.0, 0.0), speed=1.0))
 
 
 def test_missing_cue_ball_raises(engine):
-    cfg = engine.table_config()
     state = TableState(
         cue_ball_id="cue",
-        balls={"1": BallState("1", (cfg.width / 2, cfg.length / 2))},
+        balls={"1": BallState("1", (0.0, 0.0))},
     )
     with pytest.raises(ValueError):
         engine.simulate(state, Strike(aim=(0, 1), speed=1.0))
+
+
+def test_off_cloth_ball_raises(engine, cfg):
+    state = TableState(
+        cue_ball_id="cue",
+        balls={
+            "cue": BallState("cue", (0.0, 0.0)),
+            "1": BallState("1", (cfg.width, cfg.length)),  # corner beyond the rail
+        },
+    )
+    with pytest.raises(ValueError, match="off the cloth"):
+        engine.simulate(state, Strike(aim=(0, 1), speed=1.0))
+
+    state_batch = TableState(
+        cue_ball_id="cue",
+        balls={"cue": BallState("cue", (cfg.width, cfg.length))},
+    )
+    with pytest.raises(ValueError, match="ball 'cue'"):
+        engine.simulate_batch(state_batch, [Strike(aim=(1, 0), speed=1.0)])

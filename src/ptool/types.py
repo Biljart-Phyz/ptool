@@ -184,11 +184,19 @@ class TableConfig:
 
     Geometry (m), mass (kg), dimensionless friction/restitution coefficients, gravity
     (m/s^2). Values match pooltool's defaults for the given game.
+
+    Coordinate frame (normalized across engines): the origin is the **table center**.
+    ``x`` is the short axis across the ``width``, ``y`` the long axis along the
+    ``length``. The cloth spans ``x in [x_min, x_max]`` and ``y in [y_min, y_max]``,
+    where ``x_min == -width/2``, ``x_max == +width/2``, ``y_min == -length/2``,
+    ``y_max == +length/2``. The bottom short rail sits at ``y_min``, the top short rail
+    at ``y_max``, the left long rail at ``x_min``, the right long rail at ``x_max``.
+    Ball centers must lie on the cloth.
     """
 
     table_type: str  # "pocket" | "billiard" | "snooker"
-    length: float  # long axis (m)
-    width: float  # short axis (m)
+    length: float  # long axis (m), == y_max - y_min
+    width: float  # short axis (m), == x_max - x_min
     pockets: int
     ball_mass: float
     ball_radius: float
@@ -197,6 +205,10 @@ class TableConfig:
     e_c: float  # cushion restitution
     f_c: float  # cushion friction
     g: float  # gravity
+    x_min: float  # cloth short-axis lower bound (m); left long rail, == -width/2
+    x_max: float  # cloth short-axis upper bound (m); right long rail, == +width/2
+    y_min: float  # cloth long-axis lower bound (m); bottom short rail, == -length/2
+    y_max: float  # cloth long-axis upper bound (m); top short rail, == +length/2
 
     def to_plain(self) -> dict:
         return dict(self.__dict__)

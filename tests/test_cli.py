@@ -97,8 +97,8 @@ def test_watch_shots_file_calls_pt_show_per_shot(engine, tmp_path, monkeypatch):
             "state": {
                 "cue_ball_id": "cue",
                 "balls": {
-                    "cue": {"id": "cue", "pos": [0.5, 0.6]},
-                    "1": {"id": "1", "pos": [0.9, 0.7]},
+                    "cue": {"id": "cue", "pos": [0.0, 0.0]},
+                    "1": {"id": "1", "pos": [0.0, 0.25]},
                 },
             },
             "strike": {"aim": [0.3, 0.9], "speed": 3.0, "spin": {"english": 0.0, "follow": 0.0}},
@@ -106,7 +106,7 @@ def test_watch_shots_file_calls_pt_show_per_shot(engine, tmp_path, monkeypatch):
         {
             "state": {
                 "cue_ball_id": "cue",
-                "balls": {"cue": {"id": "cue", "pos": [0.5, 0.6]}},
+                "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
             },
             "strike": {"aim": [0, 1], "speed": 2.0},
         },

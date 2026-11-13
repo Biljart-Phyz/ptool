@@ -65,6 +65,10 @@ class PyEngine:
             e_c=params.e_c,
             f_c=params.f_c,
             g=params.g,
+            x_min=-self._specs.w / 2,
+            x_max=self._specs.w / 2,
+            y_min=-self._specs.l / 2,
+            y_max=self._specs.l / 2,
         )
 
     def simulate(self, state: TableState, strike: Strike) -> Outcome:
@@ -79,10 +83,27 @@ class PyEngine:
         if state.cue_ball_id not in state.balls:
             raise ValueError(f"cue_ball_id '{state.cue_ball_id}' missing from state.balls")
 
+        x_min, x_max, y_min, y_max = (
+            -self._specs.w / 2,
+            self._specs.w / 2,
+            -self._specs.l / 2,
+            self._specs.l / 2,
+        )
+        for ball_state in state.balls.values():
+            x, y = ball_state.pos
+            if not (x_min <= x <= x_max and y_min <= y <= y_max):
+                raise ValueError(
+                    f"ball '{ball_state.id}' at ({x}, {y}) is off the cloth: "
+                    f"x must be in [{x_min}, {x_max}], y in [{y_min}, {y_max}], "
+                    "origin is the table center"
+                )
+
+        # pooltool keeps its own frame with the origin at the foot-rail corner; translate.
+        px, py = self._specs.w / 2, self._specs.l / 2
         balls: dict[str, pt.Ball] = {}
         for ball_state in state.balls.values():
             x, y = ball_state.pos
-            ball = pt.Ball.create(ball_state.id, xy=(x, y))
+            ball = pt.Ball.create(ball_state.id, xy=(x + px, y + py))
             if ball_state.vel is not None:
                 ball.state.rvw[1] = list(ball_state.vel)
             balls[ball_state.id] = ball
@@ -103,14 +124,21 @@ class PyEngine:
         aim = (strike.aim[0] / norm, strike.aim[1] / norm)
 
         system = self._build_system(state)
-        system.strike(
-            V0=strike.speed,
-            phi=math.degrees(math.atan2(aim[1], aim[0])),
-            a=strike.spin.english,
-            b=strike.spin.follow,
-            theta=math.degrees(strike.elevation),
-        )
-        pt.simulate(system, inplace=True)
+        try:
+            system.strike(
+                V0=strike.speed,
+                phi=math.degrees(math.atan2(aim[1], aim[0])),
+                a=strike.spin.english,
+                b=strike.spin.follow,
+                theta=math.degrees(strike.elevation),
+            )
+            pt.simulate(system, inplace=True)
+        except Exception as exc:
+            # pooltool can fail on numerical edge cases; surface a clean, actionable
+            # error instead of an opaque internal crash.
+            raise ValueError(
+                f"pooltool failed to simulate this state/strike: {type(exc).__name__}: {exc}"
+            ) from exc
         return system
 
     def _to_outcome(self, system: pt.System, cue_ball_id: str) -> Outcome:
@@ -139,16 +167,21 @@ class PyEngine:
             balls=tuple(agent.id for agent in event.agents if agent.agent_type == AgentType.BALL),
         )
 
-    @staticmethod
-    def _to_end_state(ball: pt.Ball) -> BallEndState:
+    def _to_end_state(self, ball: pt.Ball) -> BallEndState:
+        """Terminal ball state in the centered API frame.
+
+        pooltool simulates in a corner-origin frame (origin at the foot-rail corner);
+        translate back so clients always get a table-centered coordinate system.
+        """
+        ox, oy = self._specs.w / 2, self._specs.l / 2
         r, v, _w = ball.state.rvw
         return BallEndState(
-            pos=(float(r[0]), float(r[1])),
+            pos=(float(r[0] - ox), float(r[1] - oy)),
             vel=(float(v[0]), float(v[1]), float(v[2])),
             pocketed=ball.state.s == pt.constants.pocketed,
             motion=_MOTION_NAMES[ball.state.s],
             path=tuple(
-                (float(state.t), (float(state.rvw[0, 0]), float(state.rvw[0, 1])))
+                (float(state.t), (float(state.rvw[0, 0] - ox), float(state.rvw[0, 1] - oy)))
                 for state in ball.history.states
             ),
         )

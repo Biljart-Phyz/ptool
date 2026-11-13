@@ -48,10 +48,10 @@ def test_simulate_response_is_pure_json(client, example_state, example_strike):
     assert json.loads(raw) == resp.json()
 
 
-def test_simulate_defaults_applied(client, engine, cfg):
+def test_simulate_defaults_applied(client, engine):
     state = {
         "cue_ball_id": "cue",
-        "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+        "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
     strike = {"aim": [0.0, 1.0], "speed": 2.0}  # spin/elevation default
     resp = client.post("/simulate", json={"state": state, "strike": strike})
@@ -65,10 +65,10 @@ def test_simulate_invalid_body_returns_422(client):
     assert resp.status_code == 422
 
 
-def test_simulate_zero_aim_returns_422(client, cfg):
+def test_simulate_zero_aim_returns_422(client):
     state = {
         "cue_ball_id": "cue",
-        "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+        "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
     resp = client.post(
         "/simulate", json={"state": state, "strike": {"aim": [0.0, 0.0], "speed": 1.0}}
@@ -76,10 +76,10 @@ def test_simulate_zero_aim_returns_422(client, cfg):
     assert resp.status_code == 422
 
 
-def test_simulate_missing_cue_ball_returns_422(client, cfg):
+def test_simulate_missing_cue_ball_returns_422(client):
     state = {
         "cue_ball_id": "cue",
-        "balls": {"1": {"id": "1", "pos": [cfg.width / 2, cfg.length / 2]}},
+        "balls": {"1": {"id": "1", "pos": [0.0, 0.0]}},
     }
     resp = client.post("/simulate", json={"state": state, "strike": {"aim": [0, 1], "speed": 1.0}})
     assert resp.status_code == 422
@@ -113,11 +113,11 @@ def authed_client(engine: PyEngine) -> TestClient:
     return TestClient(create_app(engine=engine, api_key="opensesame"))
 
 
-def test_auth_requires_key(authed_client, cfg):
+def test_auth_requires_key(authed_client):
     strike = {"aim": [0, 1], "speed": 1.0}
     state = {
         "cue_ball_id": "cue",
-        "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+        "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
     payload = {"state": state, "strike": strike}
     assert authed_client.post("/simulate", json=payload).status_code == 401
@@ -128,11 +128,11 @@ def test_auth_requires_key(authed_client, cfg):
     assert ok.status_code == 200
 
 
-def test_no_auth_when_key_disabled(client, cfg):
+def test_no_auth_when_key_disabled(client):
     payload = {
         "state": {
             "cue_ball_id": "cue",
-            "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+            "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
         },
         "strike": {"aim": [0, 1], "speed": 1.0},
     }
@@ -159,11 +159,11 @@ def test_invalid_request_is_logged(client, caplog):
     assert any("status=422" in r.getMessage() for r in caplog.records)
 
 
-def test_client_supplied_request_id_is_honored(client, cfg):
+def test_client_supplied_request_id_is_honored(client):
     payload = {
         "state": {
             "cue_ball_id": "cue",
-            "balls": {"cue": {"id": "cue", "pos": [cfg.width / 2, cfg.length / 2]}},
+            "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
         },
         "strike": {"aim": [0, 1], "speed": 1.0},
     }
@@ -188,9 +188,9 @@ def test_simulate_batch_with_custom_cue_ball_id(client):
     payload = {
         "state": {
             "balls": {
-                "white": {"id": "white", "pos": [1.5, 0.7]},
-                "red": {"id": "red", "pos": [0.9, 0.9]},
-                "yellow": {"id": "yellow", "pos": [1.8, 0.3]},
+                "white": {"id": "white", "pos": [-0.4, 0.2]},
+                "red": {"id": "red", "pos": [0.1, 0.1]},
+                "yellow": {"id": "yellow", "pos": [0.3, -0.2]},
             },
             "cue_ball_id": "yellow",
         },
@@ -204,3 +204,22 @@ def test_simulate_batch_with_custom_cue_ball_id(client):
     assert resp.status_code == 200
     assert len(resp.json()) == 3
     assert all("yellow" in o["terminal_state"] for o in resp.json())
+
+
+def test_off_cloth_balls_return_422(client):
+    """Regression: the reported client 500 (pooltool cushion AssertionError) with balls
+    off the cloth is now a clean, actionable 422."""
+    payload = {
+        "state": {
+            "balls": {
+                "white": {"id": "white", "pos": [1.5, 0.7]},
+                "red": {"id": "red", "pos": [0.9, 0.9]},
+                "yellow": {"id": "yellow", "pos": [1.8, 0.3]},
+            },
+            "cue_ball_id": "yellow",
+        },
+        "strikes": [{"aim": [1.0, 0.0], "speed": 1.0}],
+    }
+    resp = client.post("/simulate_batch", json=payload)
+    assert resp.status_code == 422
+    assert "off the cloth" in resp.json()["detail"]

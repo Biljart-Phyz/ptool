@@ -20,12 +20,12 @@ def cfg(engine: PyEngine):
 
 @pytest.fixture(scope="session")
 def example_state(cfg) -> TableState:
-    """The classic pooltool System.example geometry."""
+    """The classic pooltool System.example geometry, in the centered frame."""
     return TableState(
         cue_ball_id="cue",
         balls={
-            "cue": BallState("cue", (cfg.width / 2, cfg.length / 2)),
-            "1": BallState("1", (cfg.width / 2, cfg.length * 0.75)),
+            "cue": BallState("cue", (0.0, 0.0)),
+            "1": BallState("1", (0.0, cfg.length / 4)),
         },
     )
 
@@ -47,9 +47,9 @@ def straight_state(cfg) -> TableState:
     return TableState(
         cue_ball_id="cue",
         balls={
-            "cue": BallState("cue", (cfg.width / 2, cfg.length / 2)),
-            "1": BallState("1", (cfg.width / 2, cfg.length * 0.75)),
-            "2": BallState("2", (cfg.width / 2 + 0.3, cfg.length / 2 + 0.2)),
+            "cue": BallState("cue", (0.0, 0.0)),
+            "1": BallState("1", (0.0, cfg.length / 4)),
+            "2": BallState("2", (0.3, 0.2)),
         },
     )
 

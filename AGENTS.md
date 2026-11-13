@@ -89,8 +89,16 @@ tests/
 
 ## Domain constants
 
-Coordinate system (matches pooltool): positions `(x, y)`, **long axis = y** (pooltool
-`l`), short axis = x (`w`), cloth z = 0, ball centers z = R.
+Coordinate system (normalized, engine-independent): origin is the **table center**;
+positions are ball-center `(x, y)` in meters with **long axis = y** (the ``length``),
+short axis = x (the ``width``). Bounds: `x` in `[-width/2, +width/2]`, `y` in
+`[-length/2, +length/2]` — bottom short rail = `y_min`, top short rail = `y_max`,
+left long rail = `x_min`, right long rail = `x_max`. Cloth z = 0, ball centers z = R.
+
+Internally the engine translates to pooltool's corner-origin frame (origin at the
+foot-rail corner, `x` in `[0, w]`, `y` in `[0, l]`); no pooltool coordinates cross the
+API. `TableConfig` exposes `x_min/x_max/y_min/y_max` plus `length`/`width` so clients
+can place and validate balls; off-cloth ball positions raise a clear error.
 
 Ball params — `pooltool.objects.BallParams` defaults (SI):
 

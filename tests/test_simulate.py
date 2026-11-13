@@ -113,13 +113,13 @@ def test_velocity_input_is_used(engine, cfg):
     state = TableState(
         cue_ball_id="cue",
         balls={
-            "cue": BallState("cue", (cfg.width / 2, cfg.length / 2)),
+            "cue": BallState("cue", (0.0, 0.0)),
         },
     )
     moving = TableState(
         cue_ball_id="cue",
         balls={
-            "cue": BallState("cue", (cfg.width / 2, cfg.length / 2), vel=(3.0, 0.0, 0.0)),
+            "cue": BallState("cue", (0.0, 0.0), vel=(3.0, 0.0, 0.0)),
         },
     )
     still = engine.simulate(state, Strike(aim=(0, 1), speed=0.5))
@@ -130,10 +130,9 @@ def test_velocity_input_is_used(engine, cfg):
 def test_billiard_table_has_no_pockets():
     engine = PyEngine(table_type="billiard")
     assert engine.table_config().pockets == 0
-    cfg = engine.table_config()
     state = TableState(
         cue_ball_id="cue",
-        balls={"cue": BallState("cue", (cfg.width / 2, cfg.length / 2))},
+        balls={"cue": BallState("cue", (0.0, 0.0))},
     )
     outcome = engine.simulate(state, Strike(aim=(0, 1), speed=2.0))
     assert not outcome.potted
@@ -142,10 +141,9 @@ def test_billiard_table_has_no_pockets():
 def test_snooker_table_simulates(engine):
     snooker = PyEngine(table_type="snooker")
     assert snooker.table_config().pockets == 6
-    cfg = snooker.table_config()
     state = TableState(
         cue_ball_id="cue",
-        balls={"cue": BallState("cue", (cfg.width / 2, cfg.length / 2))},
+        balls={"cue": BallState("cue", (0.0, 0.0))},
     )
     outcome = snooker.simulate(state, Strike(aim=(0, 1), speed=2.0))
     assert len(outcome.events) > 0
@@ -211,13 +209,13 @@ def test_cue_ball_id_need_not_be_named_cue(engine):
     state = TableState(
         cue_ball_id="yellow",
         balls={
-            "white": BallState("white", (1.5, 0.7)),
-            "red": BallState("red", (0.9, 0.9)),
-            "yellow": BallState("yellow", (1.8, 0.3)),
+            "white": BallState("white", (-0.4, 0.2)),
+            "red": BallState("red", (0.1, 0.1)),
+            "yellow": BallState("yellow", (0.3, -0.2)),
         },
     )
     outcome = engine.simulate(state, Strike(aim=(1.0, 0.0), speed=1.0))
-    assert outcome.terminal_state["yellow"].pos != pytest.approx((1.8, 0.3))
+    assert outcome.terminal_state["yellow"].pos != pytest.approx((0.3, -0.2))
 
     strikes = [Strike(aim=(1.0, 0.0), speed=s) for s in (1.0, 2.0, 3.0)]
     batch = engine.simulate_batch(state, strikes)
@@ -225,3 +223,21 @@ def test_cue_ball_id_need_not_be_named_cue(engine):
     assert [o.terminal_state["yellow"].pos for o in batch] == [
         engine.simulate(state, s).terminal_state["yellow"].pos for s in strikes
     ]
+
+
+def test_pooltool_crash_is_surfaced_cleanly(engine, monkeypatch):
+    """pooltool's internal numerical failures must not leak as AssertionError/500."""
+    import pooltool as pt
+
+    def boom(system, **kwargs):
+        raise AssertionError("v_n_0 < 0")
+
+    monkeypatch.setattr(pt, "simulate", boom)
+    with pytest.raises(ValueError, match="pooltool failed to simulate"):
+        engine.simulate(
+            TableState(
+                cue_ball_id="cue",
+                balls={"cue": BallState("cue", (0.0, 0.0))},
+            ),
+            Strike(aim=(0, 1), speed=1.0),
+        )

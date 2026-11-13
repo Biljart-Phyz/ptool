@@ -14,8 +14,8 @@ from ptool.types import BallState, Spin, Strike, TableConfig, TableState
 
 def example_shot(cfg: TableConfig) -> tuple[TableState, Strike]:
     """The classic pooltool example shot (documented to pot ball "1")."""
-    cue_pos = (cfg.width / 2, cfg.length / 2)
-    target_pos = (cfg.width / 2, cfg.length * 0.75)
+    cue_pos = (0.0, 0.0)  # table center
+    target_pos = (0.0, cfg.length / 4)
     phi = math.radians(94.0)
     state = TableState(
         cue_ball_id="cue",
