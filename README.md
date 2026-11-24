@@ -17,12 +17,18 @@ cfg = engine.table_config()  # geometry + ball params, SI units
 
 state = TableState(
     cue_ball_id="cue",
-    balls={"cue": BallState("cue", (0.5, 0.6)), "1": BallState("1", (0.9, 0.7))},
+    balls={"cue": BallState("cue", (-0.2, -0.3)), "1": BallState("1", (0.1, 0.2))},
 )
 outcome = engine.simulate(
     state, Strike(aim=(0.3, 0.9), speed=3.0, spin=Spin(english=0.0, follow=0.0))
 )
 ```
+
+The table type selects pooltool's matching ball preset for both simulation and
+`table_config()`: `pocket` uses `POOL_GENERIC`, `billiard` uses `BILLIARD_GENERIC`,
+and `snooker` uses `SNOOKER_GENERIC`. Mass, radius, friction, and restitution follow
+that preset. Positions are in meters relative to the table center; use the bounds
+in `cfg` to place balls on the cloth.
 
 - `Strike`: `aim` (unit direction on cloth), `speed` (m/s, cue impact), `spin`
   (`english` -1..1, `follow` -1..1), `elevation` (radians).

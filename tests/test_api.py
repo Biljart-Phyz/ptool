@@ -7,6 +7,7 @@ from dataclasses import asdict, is_dataclass
 
 import pooltool as pt
 import pytest
+from pooltool.objects.ball.params import PrebuiltBallParams
 
 import ptool
 from ptool import PyEngine
@@ -88,6 +89,23 @@ def test_table_config_matches_pooltool_defaults(engine):
     assert cfg.e_c == pytest.approx(params.e_c)
     assert cfg.f_c == pytest.approx(params.f_c)
     assert cfg.g == pytest.approx(params.g)
+
+
+@pytest.mark.parametrize(
+    ("table_type", "params_name"),
+    [
+        ("pocket", PrebuiltBallParams.POOL_GENERIC),
+        ("billiard", PrebuiltBallParams.BILLIARD_GENERIC),
+        ("snooker", PrebuiltBallParams.SNOOKER_GENERIC),
+    ],
+)
+def test_table_config_uses_table_specific_ball_params(table_type, params_name):
+    cfg = PyEngine(table_type=table_type).table_config()
+    params = pt.BallParams.prebuilt(params_name)
+    assert cfg.ball_mass == pytest.approx(params.m)
+    assert cfg.ball_radius == pytest.approx(params.R)
+    assert cfg.u_s == pytest.approx(params.u_s)
+    assert cfg.f_c == pytest.approx(params.f_c)
 
 
 def test_table_config_exposes_centered_cloth_bounds(engine):

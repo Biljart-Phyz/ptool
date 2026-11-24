@@ -13,8 +13,9 @@ import math
 
 import pooltool as pt
 from pooltool.events import AgentType
+from pooltool.objects.ball.params import PrebuiltBallParams
 from pooltool.objects.table.collection import default_specs_from_table_type
-from pooltool.objects.table.specs import TableType
+from pooltool.objects.table.specs import TableSpecs, TableType
 
 from ptool.types import (
     BallEndState,
@@ -39,6 +40,12 @@ _TABLE_TYPE_MAP: dict[str, TableType] = {
     "snooker": TableType.SNOOKER,
 }
 
+_BALL_PARAMS_MAP: dict[TableType, PrebuiltBallParams] = {
+    TableType.POCKET: PrebuiltBallParams.POOL_GENERIC,
+    TableType.BILLIARD: PrebuiltBallParams.BILLIARD_GENERIC,
+    TableType.SNOOKER: PrebuiltBallParams.SNOOKER_GENERIC,
+}
+
 
 class PyEngine:
     """Python engine backed by pooltool-billiards."""
@@ -47,12 +54,13 @@ class PyEngine:
         if table_type not in _TABLE_TYPE_MAP:
             raise ValueError(f"Unknown table type '{table_type}'")
         self._table_type = _TABLE_TYPE_MAP[table_type]
-        self._specs = default_specs_from_table_type(self._table_type)
+        self._specs: TableSpecs = default_specs_from_table_type(self._table_type)
         self._table = pt.Table.default(self._table_type)
+        self._ball_params = pt.BallParams.prebuilt(_BALL_PARAMS_MAP[self._table_type])
 
     def table_config(self, ball_params: pt.BallParams | None = None) -> TableConfig:
         """Table geometry, ball params, and friction/restitution model."""
-        params = pt.BallParams.default() if ball_params is None else ball_params
+        params = self._ball_params if ball_params is None else ball_params
         return TableConfig(
             table_type=self._table_type.name.lower(),
             length=self._specs.l,
@@ -103,7 +111,8 @@ class PyEngine:
         balls: dict[str, pt.Ball] = {}
         for ball_state in state.balls.values():
             x, y = ball_state.pos
-            ball = pt.Ball.create(ball_state.id, xy=(x + px, y + py))
+            ball = pt.Ball(id=ball_state.id, params=self._ball_params)
+            ball.state.rvw[0] = [x + px, y + py, ball.params.R]
             if ball_state.vel is not None:
                 ball.state.rvw[1] = list(ball_state.vel)
             balls[ball_state.id] = ball

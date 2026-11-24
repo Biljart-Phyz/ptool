@@ -58,7 +58,8 @@ tests/
 | `spin.follow` (-1..1)   | `b`                      | +1 follow (top), -1 draw (bottom) |
 | `elevation` (rad)       | `theta = degrees(elevation)` | cue inclination above cloth |
 
-- Balls: our `State.pos (x, y)` -> `Ball.create(id, xy=(x, y))` (z sat at R); optional
+- Balls: construct with the table-specific ball preset, then translate our centered
+  `State.pos (x, y)` to pooltool's corner-origin frame and set z to R; optional
   `vel` -> `ball.state.rvw[1]`.
 - Events: pooltool `EventType.name.lower()` (e.g. `ball_ball`, `ball_pocket`,
   `rolling_stationary`); `EventType.NONE` is filtered; involved ball ids come from agents
@@ -101,6 +102,9 @@ API. `TableConfig` exposes `x_min/x_max/y_min/y_max` plus `length`/`width` so cl
 can place and validate balls; off-cloth ball positions raise a clear error.
 
 Ball params — `pooltool.objects.BallParams` defaults (SI):
+
+Both simulation and `table_config()` use the table-specific preset: `pocket` ->
+`POOL_GENERIC`, `snooker` -> `SNOOKER_GENERIC`, `billiard` -> `BILLIARD_GENERIC`.
 
 | param | POOL_GENERIC | SNOOKER_GENERIC | BILLIARD_GENERIC |
 |-------|-------------|-----------------|------------------|
