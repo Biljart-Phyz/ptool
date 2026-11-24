@@ -27,7 +27,8 @@ this project.
 ## Should
 
 - [ ] API must rename pooltool.pocket into pool and vice versa (people know pool better then pocket)
-- [ ] REST API should expose table types: pool, snooker, billiard
+- [ ] REST API should expose the `pool` name for table types (currently `pocket`,
+  `snooker`, and `billiard` are accepted).
 - [ ] REST API should expose game types: 8-ball, 9-ball, english, carom, 3 cushion, etc
 - [ ] REST API should list arguments
 - [ ] REST API should list response types ... no need to cast
@@ -42,10 +43,6 @@ this project.
 
 ## Would
 
-- [ ] **Per-request table type** — REST API accepts `table_type` (pocket/snooker/billiard)
-  per `POST /simulate` / `POST /simulate_batch` request instead of locking the server to
-  one engine at startup. Server lazily caches one `PyEngine` per type; pooltool's
-  `default_specs_from_table_type` is called on demand.
 - [ ] **Custom table dimensions** — expose pooltool's `Table.from_table_specs(...)` so
   solvers can simulate on non-default table sizes (e.g. a club's match 3-cushion or
   carom table) via `POST /table_config` with explicit `length`, `width`, pocket/cushion
@@ -54,6 +51,12 @@ this project.
 
 ## Done
 
+- [x] **Per-request table type** — `GET /table_config`, `POST /simulate`, and
+  `POST /simulate_batch` accept `?table_type=pocket|snooker|billiard`; omitted uses
+  the configured engine, invalid values return 422. Explicit types create a fresh
+  `PyEngine` per request; caching remains a possible optimization.
+- [x] **Local server settings** — load `.env` from the current working directory
+  without overriding existing process environment variables; ignore `.env` in Git.
 - [x] **REST API** — FastAPI app in `server.py` wrapping `PyEngine`: `GET /table_config`,
   `POST /simulate`, `POST /simulate_batch` (all plain-dict, JSON-serializable,
   pooltool-free); optional `X-API-Key` auth and host/port config

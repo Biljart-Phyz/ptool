@@ -36,7 +36,7 @@ in `cfg` to place balls on the cloth.
   (position, velocity, motion, pocketed, sampled path); shortcut `outcome.potted`.
 - All types are frozen dataclasses with plain tuples — solver-friendly, JSON-serializable.
   Each input type round-trips through `to_plain()` / `from_plain()` (e.g. `Strike`,
-  `TableState`) for files and the future REST surface.
+  `TableState`) for files and the REST surface.
 - `simulate_batch(state, strikes) -> [Outcome]`: bulk evaluation for solver workloads —
   runs `simulate` for each strike against the same state, one outcome per strike in order.
 
@@ -57,10 +57,29 @@ uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
 - `POST /simulate_batch` — `{"state": {...}, "strikes": [...]}` → list of `Outcome` dicts
 - `WS /events` — streaming outcome events / solver telemetry [TBD]
 
+`GET /table_config`, `POST /simulate`, and `POST /simulate_batch` accept an optional
+`table_type` query parameter: `pocket`, `billiard`, or `snooker`. For example,
+`GET /table_config?table_type=snooker` returns snooker geometry and ball parameters.
+Omitting it uses the server's startup table type (default `pocket`); an unsupported
+value returns HTTP 422. An explicit type creates a fresh engine for that request.
+
 Auth is optional: set `--api-key` (or the `PTOOL_API_KEY` env var) and every endpoint
 requires it in the `X-API-Key` header. Host/port default to `PTOOL_HOST`/`PTOOL_PORT`
 (env) falling back to `127.0.0.1:8000`. The HTTP surface is JSON-serializable and
 pooltool-free, same as the import API.
+
+The server loads `.env` from the current working directory when its module is
+imported. Existing process environment variables take precedence, and explicit CLI
+options override their environment defaults. For example:
+
+```dotenv
+PTOOL_HOST=127.0.0.1
+PTOOL_PORT=9000
+PTOOL_API_KEY=replace-me
+PTOOL_LOG_REQUESTS=false
+```
+
+`.env` is ignored by Git. Keep actual API keys out of committed files.
 
 ## Batch evaluation
 
@@ -85,7 +104,7 @@ uv run ptool --watch shots.json   # replay every shot; esc advances to the next
 ## Tests
 
 ```bash
-uv run pytest         # 59 tests: API surface, CLI/watch, types, mapping, invariants, REST
+uv run pytest         # 79 tests: API surface, CLI/watch, types, mapping, invariants, REST
 uv run ruff check .   # lint
 ```
 

@@ -6,7 +6,7 @@ public surface — no pooltool types cross the boundary.
 
 Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.simulate_batch`,
 `PyEngine.table_config`, the `server.py` REST surface, value types in `src/ptool/types.py`;
-59 pytest tests green. The WebSocket surface is open work ([TBD], see "Batch & REST"
+79 pytest tests green. The WebSocket surface is open work ([TBD], see "Batch & REST"
 below).
 
 ## Commands
@@ -18,7 +18,7 @@ through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this t
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
 uv run ptool --watch  # open the pooltool viewer on the example shot (esc exits)
 uv run ptool --watch shots.json  # replay each shot from a JSON file (esc advances)
-uv run pytest         # 59 tests: test_api.py + test_cli.py + test_simulate.py + test_server.py
+uv run pytest         # 79 tests: test_api.py + test_cli.py + test_simulate.py + test_server.py
 uv run ruff check .   # lint
 uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
@@ -78,6 +78,12 @@ tests/
   `POST /simulate_batch`, `GET /table_config`, plus optional `X-API-Key` auth
   (`create_app(api_key=...)` / `PTOOL_API_KEY` env) and host/port via
   `ptool-server --host/--port` (or `PTOOL_HOST`/`PTOOL_PORT`).
+- `GET /table_config`, `POST /simulate`, and `POST /simulate_batch` accept optional
+  `?table_type=pocket|billiard|snooker`; omitted uses the configured engine, invalid
+  values return 422. An explicit type creates a fresh engine per request (no cache).
+- Importing `ptool.server` loads `.env` from the current working directory with
+  `python-dotenv`, preserving existing process environment values. Explicit CLI
+  options override their environment defaults. `.env` is ignored by Git.
 - Request logging (on by default): an ASGI middleware logs every HTTP request to the
   `ptool.server` logger — request id (inbound `X-Request-Id` honored and echoed back),
   method, path, client, body (truncated at 32768 chars), then response status + duration

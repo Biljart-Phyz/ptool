@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 
 import pytest
 from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
 
 from ptool.engine import PyEngine
-from ptool.server import create_app
+from ptool.server import _load_environment, create_app
 from ptool.types import Strike, TableState
 
 
@@ -27,10 +28,45 @@ def test_service_root(client):
     assert "/simulate" in "/".join(body["endpoints"])
 
 
+def test_load_environment_uses_file_without_overriding_process_environment(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("PTOOL_PORT=9000\nPTOOL_API_KEY=from-file\n")
+
+    original = {name: os.environ.get(name) for name in ("PTOOL_PORT", "PTOOL_API_KEY")}
+    try:
+        os.environ.pop("PTOOL_PORT", None)
+        os.environ.pop("PTOOL_API_KEY", None)
+        assert _load_environment(env_file)
+        assert os.environ["PTOOL_PORT"] == "9000"
+        assert os.environ["PTOOL_API_KEY"] == "from-file"
+
+        os.environ["PTOOL_PORT"] = "8001"
+        assert _load_environment(env_file)
+        assert os.environ["PTOOL_PORT"] == "8001"
+    finally:
+        for name, value in original.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 def test_table_config(client, engine):
     resp = client.get("/table_config")
     assert resp.status_code == 200
     assert resp.json() == jsonable_encoder(engine.table_config())
+
+
+@pytest.mark.parametrize("table_type", ("pocket", "billiard", "snooker"))
+def test_table_config_accepts_table_type(client, table_type):
+    resp = client.get("/table_config", params={"table_type": table_type})
+    assert resp.status_code == 200
+    assert resp.json() == jsonable_encoder(PyEngine(table_type=table_type).table_config())
+
+
+def test_table_config_rejects_unknown_table_type(client):
+    resp = client.get("/table_config", params={"table_type": "carrom"})
+    assert resp.status_code == 422
 
 
 def test_simulate_matches_engine(client, engine, example_state, example_strike):
@@ -38,6 +74,14 @@ def test_simulate_matches_engine(client, engine, example_state, example_strike):
     resp = client.post("/simulate", json=payload)
     assert resp.status_code == 200
     assert resp.json() == jsonable_encoder(engine.simulate(example_state, example_strike))
+
+
+def test_simulate_accepts_table_type(client, example_state, example_strike):
+    payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
+    resp = client.post("/simulate", params={"table_type": "billiard"}, json=payload)
+    assert resp.status_code == 200
+    expected = PyEngine(table_type="billiard").simulate(example_state, example_strike)
+    assert resp.json() == jsonable_encoder(expected)
 
 
 def test_simulate_response_is_pure_json(client, example_state, example_strike):
@@ -96,6 +140,20 @@ def test_simulate_batch_matches_sequential(client, engine, example_state, exampl
     assert resp.status_code == 200
     expected = [jsonable_encoder(o) for o in engine.simulate_batch(example_state, strikes)]
     assert resp.json() == expected
+
+
+def test_simulate_batch_accepts_table_type(client, example_state, example_strike):
+    payload = {
+        "state": example_state.to_plain(),
+        "strikes": [example_strike.to_plain(), {"aim": [0.0, 1.0], "speed": 2.0}],
+    }
+    resp = client.post("/simulate_batch", params={"table_type": "billiard"}, json=payload)
+    assert resp.status_code == 200
+    expected = PyEngine(table_type="billiard").simulate_batch(
+        example_state,
+        [example_strike, Strike(aim=(0.0, 1.0), speed=2.0)],
+    )
+    assert resp.json() == jsonable_encoder(expected)
 
 
 def test_simulate_batch_empty(client):

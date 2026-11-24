@@ -9,6 +9,9 @@ Endpoints:
 - ``POST /simulate``        — one strike against one state.
 - ``POST /simulate_batch``  — many strikes against one state.
 
+All endpoints accept an optional ``table_type`` query parameter (``pocket``,
+``billiard``, or ``snooker``). If omitted, the app's configured table type is used.
+
 Optional auth: when created with an ``api_key`` (or ``PTOOL_API_KEY`` env is set),
 requests must send it in the ``X-API-Key`` header.
 
@@ -26,15 +29,25 @@ import logging
 import os
 import time
 from dataclasses import asdict
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import uvicorn
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from ptool.engine import PyEngine
 from ptool.types import BallState, Outcome, Spin, Strike, TableConfig, TableState
+
+
+def _load_environment(path: Path | None = None) -> bool:
+    """Load local settings without replacing environment provided by the process."""
+    return load_dotenv(dotenv_path=path or Path.cwd() / ".env", override=False)
+
+
+_load_environment()
 
 
 class SpinModel(BaseModel):
@@ -68,6 +81,9 @@ class SimulateRequest(BaseModel):
 class SimulateBatchRequest(BaseModel):
     state: TableStateModel
     strikes: list[StrikeModel]
+
+
+TableTypeName = Literal["pocket", "billiard", "snooker"]
 
 
 def _to_strike(model: StrikeModel) -> Strike:
@@ -231,6 +247,9 @@ def create_app(
     if log_requests:
         app.add_middleware(_RequestLoggingMiddleware)
 
+    def engine_for(table_type: TableTypeName | None) -> PyEngine:
+        return engine if table_type is None else PyEngine(table_type=table_type)
+
     @app.get("/")
     def root() -> dict:
         return {
@@ -239,21 +258,28 @@ def create_app(
         }
 
     @app.get("/table_config")
-    def table_config() -> TableConfig:
-        return engine.table_config()  # .to_plain()
+    def table_config(
+        table_type: TableTypeName | None = None,
+    ) -> TableConfig:
+        return engine_for(table_type).table_config()  # .to_plain()
 
     @app.post("/simulate")
-    def simulate(request: SimulateRequest) -> Outcome:
+    def simulate(request: SimulateRequest, table_type: TableTypeName | None = None) -> Outcome:
         try:
-            outcome = engine.simulate(_to_state(request.state), _to_strike(request.strike))
+            outcome = engine_for(table_type).simulate(
+                _to_state(request.state), _to_strike(request.strike)
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return outcome
 
     @app.post("/simulate_batch")
-    def simulate_batch(request: SimulateBatchRequest) -> list[dict]:
+    def simulate_batch(
+        request: SimulateBatchRequest,
+        table_type: TableTypeName | None = None,
+    ) -> list[dict]:
         try:
-            outcomes = engine.simulate_batch(
+            outcomes = engine_for(table_type).simulate_batch(
                 _to_state(request.state), [_to_strike(s) for s in request.strikes]
             )
         except ValueError as exc:
