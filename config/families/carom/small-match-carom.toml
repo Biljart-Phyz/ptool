@@ -1,0 +1,10 @@
+# KNBB small match playing area with Pooltool's default carom cushion geometry.
+# Lengths are in meters.
+id = "small-match-carom"
+label = "Small Match Carom"
+family = "carom"
+width = 1.150
+length = 2.300
+ball_diameter = 0.0615
+cushion_width = 0.0508
+cushion_height = 0.037

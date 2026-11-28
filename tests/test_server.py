@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from math import dist
 
 import pytest
 from fastapi.encoders import jsonable_encoder
@@ -14,10 +15,13 @@ from ptool.engine import PyEngine
 from ptool.server import _load_environment, create_app
 from ptool.types import Strike, TableState
 
+SIMULATE = "/simulate?table_id=seven-foot-showood"
+SIMULATE_BATCH = "/simulate_batch?table_id=seven-foot-showood"
+
 
 @pytest.fixture(scope="session")
-def client(engine: PyEngine) -> TestClient:
-    return TestClient(create_app(engine=engine))
+def client() -> TestClient:
+    return TestClient(create_app())
 
 
 def test_service_root(client):
@@ -51,42 +55,88 @@ def test_load_environment_uses_file_without_overriding_process_environment(tmp_p
                 os.environ[name] = value
 
 
-def test_table_config(client, engine):
-    resp = client.get("/table_config")
+def test_family_discovery(client):
+    resp = client.get("/families")
     assert resp.status_code == 200
-    assert resp.json() == jsonable_encoder(engine.table_config())
-
-
-@pytest.mark.parametrize("table_type", ("pocket", "billiard", "snooker"))
-def test_table_config_accepts_table_type(client, table_type):
-    resp = client.get("/table_config", params={"table_type": table_type})
+    assert [entry["family"] for entry in resp.json()] == ["carom", "pool", "snooker"]
+    resp = client.get("/families/carom/tables")
     assert resp.status_code == 200
-    assert resp.json() == jsonable_encoder(PyEngine(table_type=table_type).table_config())
+    assert {"table_id": "table-top-carom", "label": "Table-top Carom"} in resp.json()
+    assert all(set(entry) == {"table_id", "label"} for entry in resp.json())
 
 
-def test_table_config_rejects_unknown_table_type(client):
-    resp = client.get("/table_config", params={"table_type": "carrom"})
-    assert resp.status_code == 422
+@pytest.mark.parametrize(
+    ("family", "table_id", "table_type"),
+    [
+        ("pool", "seven-foot-showood", "pocket"),
+        ("carom", "standard-carom", "billiard"),
+        ("snooker", "generic-snooker", "snooker"),
+    ],
+)
+def test_table_config(client, family, table_id, table_type):
+    resp = client.get(f"/families/{family}/tables/{table_id}")
+    assert resp.status_code == 200
+    config = resp.json()
+    assert config["table_id"] == table_id
+    assert config["family"] == family
+    assert "table_type" not in config and "ball_radius" not in config
+    expected = PyEngine(table_type=table_type).table_config().to_plain()
+    expected["ball_diameter"] = 2 * expected.pop("ball_radius")
+    del expected["table_type"]
+    for field, value in expected.items():
+        assert config[field] == value
+    assert config["cushion_height"] > 0
+
+
+def test_table_config_rejects_wrong_family(client):
+    assert client.get("/families/pool/tables/table-top-carom").status_code == 404
 
 
 def test_simulate_matches_engine(client, engine, example_state, example_strike):
     payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
-    resp = client.post("/simulate", json=payload)
+    resp = client.post(SIMULATE, json=payload)
     assert resp.status_code == 200
     assert resp.json() == jsonable_encoder(engine.simulate(example_state, example_strike))
 
 
-def test_simulate_accepts_table_type(client, example_state, example_strike):
-    payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
-    resp = client.post("/simulate", params={"table_type": "billiard"}, json=payload)
+def test_simulate_uses_tabletop_geometry_and_ball_diameter(client):
+    state = {
+        "balls": {
+            "cue": {"id": "cue", "pos": [0.0, -0.3]},
+            "red": {"id": "red", "pos": [0.0, 0.12]},
+        },
+    }
+    payload = {"state": state, "strike": {"aim": [0, 1], "speed": 1.2}}
+    config = client.get("/families/carom/tables/table-top-carom").json()
+    assert (config["length"], config["width"], config["pockets"]) == (1.0, 0.5, 0)
+    assert config["ball_diameter"] == 0.0523875
+    resp = client.post("/simulate?table_id=table-top-carom", json=payload)
     assert resp.status_code == 200
-    expected = PyEngine(table_type="billiard").simulate(example_state, example_strike)
-    assert resp.json() == jsonable_encoder(expected)
+    outcome = resp.json()
+    contact = next(event for event in outcome["events"] if event["type"] == "ball_ball")
+    positions = [
+        next(pos for t, pos in outcome["terminal_state"][ball]["path"] if t == contact["time"])
+        for ball in ("cue", "red")
+    ]
+    # Pooltool separates the balls slightly when resolving contact.
+    assert dist(*positions) == pytest.approx(config["ball_diameter"], abs=2e-6)
+
+    state["balls"]["cue"]["pos"] = [0.3, -0.3]
+    resp = client.post("/simulate?table_id=table-top-carom", json=payload)
+    assert resp.status_code == 422
+    assert "off the cloth" in resp.json()["detail"]
+
+
+def test_simulate_requires_known_table_id(example_state, example_strike):
+    client = TestClient(create_app())
+    payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
+    assert client.post("/simulate", json=payload).status_code == 422
+    assert client.post("/simulate?table_id=unknown", json=payload).status_code == 422
 
 
 def test_simulate_response_is_pure_json(client, example_state, example_strike):
     payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
-    resp = client.post("/simulate", json=payload)
+    resp = client.post(SIMULATE, json=payload)
     raw = json.dumps(resp.json())  # round-trips through stdlib json
     assert isinstance(raw, str)
     assert json.loads(raw) == resp.json()
@@ -98,14 +148,14 @@ def test_simulate_defaults_applied(client, engine):
         "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
     strike = {"aim": [0.0, 1.0], "speed": 2.0}  # spin/elevation default
-    resp = client.post("/simulate", json={"state": state, "strike": strike})
+    resp = client.post(SIMULATE, json={"state": state, "strike": strike})
     assert resp.status_code == 200
     expected = engine.simulate(TableState.from_plain(state), Strike.from_plain(strike))
     assert resp.json() == jsonable_encoder(expected)
 
 
 def test_simulate_invalid_body_returns_422(client):
-    resp = client.post("/simulate", json={"state": {"balls": {}}, "strike": {"aim": [0]}})
+    resp = client.post(SIMULATE, json={"state": {"balls": {}}, "strike": {"aim": [0]}})
     assert resp.status_code == 422
 
 
@@ -114,9 +164,7 @@ def test_simulate_zero_aim_returns_422(client):
         "cue_ball_id": "cue",
         "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
-    resp = client.post(
-        "/simulate", json={"state": state, "strike": {"aim": [0.0, 0.0], "speed": 1.0}}
-    )
+    resp = client.post(SIMULATE, json={"state": state, "strike": {"aim": [0.0, 0.0], "speed": 1.0}})
     assert resp.status_code == 422
 
 
@@ -125,7 +173,7 @@ def test_simulate_missing_cue_ball_returns_422(client):
         "cue_ball_id": "cue",
         "balls": {"1": {"id": "1", "pos": [0.0, 0.0]}},
     }
-    resp = client.post("/simulate", json={"state": state, "strike": {"aim": [0, 1], "speed": 1.0}})
+    resp = client.post(SIMULATE, json={"state": state, "strike": {"aim": [0, 1], "speed": 1.0}})
     assert resp.status_code == 422
 
 
@@ -136,18 +184,18 @@ def test_simulate_batch_matches_sequential(client, engine, example_state, exampl
         Strike(aim=(1, 0), speed=3.0),
     ]
     payload = {"state": example_state.to_plain(), "strikes": [s.to_plain() for s in strikes]}
-    resp = client.post("/simulate_batch", json=payload)
+    resp = client.post(SIMULATE_BATCH, json=payload)
     assert resp.status_code == 200
     expected = [jsonable_encoder(o) for o in engine.simulate_batch(example_state, strikes)]
     assert resp.json() == expected
 
 
-def test_simulate_batch_accepts_table_type(client, example_state, example_strike):
+def test_simulate_batch_accepts_table_id(client, example_state, example_strike):
     payload = {
         "state": example_state.to_plain(),
         "strikes": [example_strike.to_plain(), {"aim": [0.0, 1.0], "speed": 2.0}],
     }
-    resp = client.post("/simulate_batch", params={"table_type": "billiard"}, json=payload)
+    resp = client.post("/simulate_batch?table_id=standard-carom", json=payload)
     assert resp.status_code == 200
     expected = PyEngine(table_type="billiard").simulate_batch(
         example_state,
@@ -161,14 +209,14 @@ def test_simulate_batch_empty(client):
         "state": {"cue_ball_id": "cue", "balls": {}},
         "strikes": [],
     }
-    resp = client.post("/simulate_batch", json=payload)
+    resp = client.post(SIMULATE_BATCH, json=payload)
     assert resp.status_code == 200
     assert resp.json() == []
 
 
 @pytest.fixture(scope="module")
-def authed_client(engine: PyEngine) -> TestClient:
-    return TestClient(create_app(engine=engine, api_key="opensesame"))
+def authed_client() -> TestClient:
+    return TestClient(create_app(api_key="opensesame"))
 
 
 def test_auth_requires_key(authed_client):
@@ -178,11 +226,11 @@ def test_auth_requires_key(authed_client):
         "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}},
     }
     payload = {"state": state, "strike": strike}
-    assert authed_client.post("/simulate", json=payload).status_code == 401
-    assert authed_client.get("/table_config").status_code == 401
-    wrong = authed_client.post("/simulate", json=payload, headers={"X-API-Key": "nope"})
+    assert authed_client.post(SIMULATE, json=payload).status_code == 401
+    assert authed_client.get("/families").status_code == 401
+    wrong = authed_client.post(SIMULATE, json=payload, headers={"X-API-Key": "nope"})
     assert wrong.status_code == 401
-    ok = authed_client.post("/simulate", json=payload, headers={"X-API-Key": "opensesame"})
+    ok = authed_client.post(SIMULATE, json=payload, headers={"X-API-Key": "opensesame"})
     assert ok.status_code == 200
 
 
@@ -194,13 +242,13 @@ def test_no_auth_when_key_disabled(client):
         },
         "strike": {"aim": [0, 1], "speed": 1.0},
     }
-    assert client.post("/simulate", json=payload).status_code == 200
+    assert client.post(SIMULATE, json=payload).status_code == 200
 
 
 def test_requests_are_logged(client, example_state, example_strike, caplog):
     payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
     with caplog.at_level(logging.INFO, logger="ptool.server"):
-        resp = client.post("/simulate", json=payload)
+        resp = client.post(SIMULATE, json=payload)
     assert resp.status_code == 200
     assert resp.headers["X-Request-Id"]
     messages = [r.getMessage() for r in caplog.records]
@@ -212,7 +260,7 @@ def test_requests_are_logged(client, example_state, example_strike, caplog):
 
 def test_invalid_request_is_logged(client, caplog):
     with caplog.at_level(logging.INFO, logger="ptool.server"):
-        resp = client.post("/simulate", json={"state": {"balls": {}}, "strike": {"aim": [0]}})
+        resp = client.post(SIMULATE, json={"state": {"balls": {}}, "strike": {"aim": [0]}})
     assert resp.status_code == 422
     assert any("status=422" in r.getMessage() for r in caplog.records)
 
@@ -225,16 +273,16 @@ def test_client_supplied_request_id_is_honored(client):
         },
         "strike": {"aim": [0, 1], "speed": 1.0},
     }
-    resp = client.post("/simulate", json=payload, headers={"X-Request-Id": "bug-42"})
+    resp = client.post(SIMULATE, json=payload, headers={"X-Request-Id": "bug-42"})
     assert resp.status_code == 200
     assert resp.headers["X-Request-Id"] == "bug-42"
 
 
-def test_logging_can_be_disabled(engine, example_state, example_strike, caplog):
-    quiet = TestClient(create_app(engine=engine, log_requests=False))
+def test_logging_can_be_disabled(example_state, example_strike, caplog):
+    quiet = TestClient(create_app(log_requests=False))
     payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
     with caplog.at_level(logging.INFO, logger="ptool.server"):
-        resp = quiet.post("/simulate", json=payload)
+        resp = quiet.post(SIMULATE, json=payload)
     assert resp.status_code == 200
     assert "X-Request-Id" not in resp.headers
     assert not any(r.name == "ptool.server" for r in caplog.records)
@@ -258,7 +306,7 @@ def test_simulate_batch_with_custom_cue_ball_id(client):
             {"aim": [1.0, 0.0], "speed": 3.0},
         ],
     }
-    resp = client.post("/simulate_batch", json=payload)
+    resp = client.post(SIMULATE_BATCH, json=payload)
     assert resp.status_code == 200
     assert len(resp.json()) == 3
     assert all("yellow" in o["terminal_state"] for o in resp.json())
@@ -278,6 +326,6 @@ def test_off_cloth_balls_return_422(client):
         },
         "strikes": [{"aim": [1.0, 0.0], "speed": 1.0}],
     }
-    resp = client.post("/simulate_batch", json=payload)
+    resp = client.post(SIMULATE_BATCH, json=payload)
     assert resp.status_code == 422
     assert "off the cloth" in resp.json()["detail"]

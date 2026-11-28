@@ -1,0 +1,10 @@
+# Experimental carom table with default carom cushions. Lengths are in meters.
+id = "table-top-carom"
+label = "Table-top Carom"
+family = "carom"
+width = 0.500
+length = 1.000
+# This table uses snooker-sized balls.
+ball_diameter = 0.0523875
+cushion_width = 0.0508
+cushion_height = 0.037

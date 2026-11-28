@@ -5,8 +5,8 @@ engine API contract (see root `AGENTS.md`). Solvers consume nothing but this pac
 public surface — no pooltool types cross the boundary.
 
 Status: **API implemented + tested.** `PyEngine.simulate`, `PyEngine.simulate_batch`,
-`PyEngine.table_config`, the `server.py` REST surface, value types in `src/ptool/types.py`;
-79 pytest tests green. The WebSocket surface is open work ([TBD], see "Batch & REST"
+`PyEngine.table_config`, the `server.py` REST surface, and value types in `src/ptool/types.py`.
+The WebSocket surface is open work ([TBD], see "Batch & REST"
 below).
 
 ## Commands
@@ -18,7 +18,7 @@ through `uv run`; never bare `python`/`pip` (and `pixi` does not work for this t
 uv run ptool          # smoke test: simulates the classic example shot (pots ball "1")
 uv run ptool --watch  # open the pooltool viewer on the example shot (esc exits)
 uv run ptool --watch shots.json  # replay each shot from a JSON file (esc advances)
-uv run pytest         # 79 tests: test_api.py + test_cli.py + test_simulate.py + test_server.py
+uv run pytest         # test_api.py + test_cli.py + test_simulate.py + test_server.py
 uv run ruff check .   # lint
 uv run ruff format .  # autoformat
 uv sync               # install deps from uv.lock
@@ -40,6 +40,8 @@ src/ptool/
   cli.py        # CLI entry point: smoke test + --watch (argparse)
   watch.py      # --watch: simulate a shot/system, open the pooltool viewer
   server.py     # FastAPI REST surface over PyEngine (optional X-API-Key auth)
+  presets.py    # TOML table catalog and Pooltool mappings for REST
+config/families/     # family directories with one TOML file per table
 tests/
   conftest.py         # engine/cfg/example/straight fixtures
   test_api.py         # surface, types, mapping to pooltool defaults, validation
@@ -75,12 +77,14 @@ tests/
   over independent pooltool runs; determinism tested). Parallelization remains possible —
   each strike is an independent pooltool run.
 - REST API implemented: FastAPI app in `server.py` wrapping `PyEngine` — `POST /simulate`,
-  `POST /simulate_batch`, `GET /table_config`, plus optional `X-API-Key` auth
+  `POST /simulate_batch`, and table discovery and details under `GET /families`,
+  plus optional `X-API-Key` auth
   (`create_app(api_key=...)` / `PTOOL_API_KEY` env) and host/port via
   `ptool-server --host/--port` (or `PTOOL_HOST`/`PTOOL_PORT`).
-- `GET /table_config`, `POST /simulate`, and `POST /simulate_batch` accept optional
-  `?table_type=pocket|billiard|snooker`; omitted uses the configured engine, invalid
-  values return 422. An explicit type creates a fresh engine per request (no cache).
+- `GET /families/{family}/tables` lists table IDs and labels. The detail route
+  `GET /families/{family}/tables/{table_id}` returns the full table config.
+  Simulation requests require `?table_id=...`. Both use presets from `config/families/`.
+  Diameter is in meters and the adapter derives the radius for Pooltool.
 - Importing `ptool.server` loads `.env` from the current working directory with
   `python-dotenv`, preserving existing process environment values. Explicit CLI
   options override their environment defaults. `.env` is ignored by Git.

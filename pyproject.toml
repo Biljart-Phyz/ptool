@@ -25,6 +25,9 @@ url = "https://archive.panda3d.org/"
 requires = ["uv_build>=0.12.14,<0.13.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend.data]
+data = "config"
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",

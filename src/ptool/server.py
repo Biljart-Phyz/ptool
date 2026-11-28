@@ -4,13 +4,9 @@ The HTTP surface mirrors the import API: JSON-serializable, pooltool-free, and b
 on the ``to_plain()`` / ``from_plain()`` wire formats from ``ptool.types``. The only
 crossings are plain dicts — no pooltool objects leave this module.
 
-Endpoints:
-- ``GET /table_config``     — geometry + ball params.
-- ``POST /simulate``        — one strike against one state.
-- ``POST /simulate_batch``  — many strikes against one state.
-
-All endpoints accept an optional ``table_type`` query parameter (``pocket``,
-``billiard``, or ``snooker``). If omitted, the app's configured table type is used.
+Families and their tables are browsable under ``GET /families``. The table detail
+route returns the geometry and ball parameters. Both simulation routes require
+a ``table_id`` query parameter.
 
 Optional auth: when created with an ``api_key`` (or ``PTOOL_API_KEY`` env is set),
 requests must send it in the ``X-API-Key`` header.
@@ -30,7 +26,7 @@ import os
 import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import uuid4
 
 import uvicorn
@@ -38,8 +34,15 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from ptool.engine import PyEngine
-from ptool.types import BallState, Outcome, Spin, Strike, TableConfig, TableState
+from ptool.presets import (
+    FAMILY_LABELS,
+    Family,
+    PresetConfig,
+    TablePreset,
+    TableSummary,
+    load_presets,
+)
+from ptool.types import BallState, Outcome, Spin, Strike, TableState
 
 
 def _load_environment(path: Path | None = None) -> bool:
@@ -83,7 +86,9 @@ class SimulateBatchRequest(BaseModel):
     strikes: list[StrikeModel]
 
 
-TableTypeName = Literal["pocket", "billiard", "snooker"]
+class FamilySummary(BaseModel):
+    family: Family
+    label: str
 
 
 def _to_strike(model: StrikeModel) -> Strike:
@@ -213,18 +218,16 @@ def _env_bool(name: str, default: bool) -> bool:
 
 
 def create_app(
-    engine: PyEngine | None = None,
     api_key: str | None = None,
-    table_type: str = "pocket",
     log_requests: bool | None = None,
 ) -> FastAPI:
-    """Build the FastAPI app wrapping ``engine`` (defaults to a fresh ``PyEngine``).
+    """Build the FastAPI app with the configured table presets.
 
     If ``api_key`` is truthy (or ``PTOOL_API_KEY`` is set), every endpoint requires it
     in the ``X-API-Key`` header. Request logging defaults on unless ``log_requests`` is
     ``False`` or ``PTOOL_LOG_REQUESTS`` is set to a falsy value.
     """
-    engine = engine or PyEngine(table_type=table_type)
+    presets = load_presets()
     api_key = api_key if api_key else os.environ.get("PTOOL_API_KEY")
     if log_requests is None:
         log_requests = _env_bool("PTOOL_LOG_REQUESTS", default=True)
@@ -247,28 +250,51 @@ def create_app(
     if log_requests:
         app.add_middleware(_RequestLoggingMiddleware)
 
-    def engine_for(table_type: TableTypeName | None) -> PyEngine:
-        return engine if table_type is None else PyEngine(table_type=table_type)
+    def preset_for_shot(table_id: str) -> TablePreset:
+        preset = presets.get(table_id)
+        if preset is None:
+            raise HTTPException(status_code=422, detail=f"Unknown table_id '{table_id}'")
+        return preset
 
     @app.get("/")
     def root() -> dict:
         return {
             "service": "ptool",
-            "endpoints": ["GET /table_config", "POST /simulate", "POST /simulate_batch"],
+            "endpoints": [
+                "GET /families",
+                "GET /families/{family}/tables",
+                "GET /families/{family}/tables/{table_id}",
+                "POST /simulate",
+                "POST /simulate_batch",
+            ],
         }
 
-    @app.get("/table_config")
-    def table_config(
-        table_type: TableTypeName | None = None,
-    ) -> TableConfig:
-        return engine_for(table_type).table_config()  # .to_plain()
+    @app.get("/families")
+    def families() -> list[FamilySummary]:
+        return [
+            FamilySummary(family=family, label=label) for family, label in FAMILY_LABELS.items()
+        ]
+
+    @app.get("/families/{family}/tables")
+    def family_tables(family: Family) -> list[TableSummary]:
+        return [
+            TableSummary(table_id=preset.id, label=preset.label)
+            for preset in presets.values()
+            if preset.family == family
+        ]
+
+    @app.get("/families/{family}/tables/{table_id}", response_model_exclude_none=True)
+    def table_config(family: Family, table_id: str) -> PresetConfig:
+        preset = presets.get(table_id)
+        if preset is None or preset.family != family:
+            raise HTTPException(status_code=404, detail="Table not found in this family")
+        return PresetConfig.from_preset(preset)
 
     @app.post("/simulate")
-    def simulate(request: SimulateRequest, table_type: TableTypeName | None = None) -> Outcome:
+    def simulate(request: SimulateRequest, table_id: str) -> Outcome:
+        engine = preset_for_shot(table_id).engine()
         try:
-            outcome = engine_for(table_type).simulate(
-                _to_state(request.state), _to_strike(request.strike)
-            )
+            outcome = engine.simulate(_to_state(request.state), _to_strike(request.strike))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return outcome
@@ -276,10 +302,11 @@ def create_app(
     @app.post("/simulate_batch")
     def simulate_batch(
         request: SimulateBatchRequest,
-        table_type: TableTypeName | None = None,
+        table_id: str,
     ) -> list[dict]:
+        engine = preset_for_shot(table_id).engine()
         try:
-            outcomes = engine_for(table_type).simulate_batch(
+            outcomes = engine.simulate_batch(
                 _to_state(request.state), [_to_strike(s) for s in request.strikes]
             )
         except ValueError as exc:
@@ -307,12 +334,6 @@ def main() -> None:
         help="require this key in the X-API-Key header (defaults to PTOOL_API_KEY env)",
     )
     parser.add_argument(
-        "--table-type",
-        choices=("pocket", "billiard", "snooker"),
-        default="pocket",
-        help="type of the billiards table (defaults to 'pocket')",
-    )
-    parser.add_argument(
         "--log-requests/--no-log-requests",
         dest="log_requests",
         action=argparse.BooleanOptionalAction,
@@ -325,7 +346,6 @@ def main() -> None:
     _setup_logging()
     app = create_app(
         api_key=args.api_key,
-        table_type=args.table_type,
         log_requests=args.log_requests,
     )
     uvicorn.run(app, host=args.host, port=args.port)

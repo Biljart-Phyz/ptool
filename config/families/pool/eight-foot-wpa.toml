@@ -1,0 +1,20 @@
+# WPA playing area with Pooltool's default pool cushion and pocket geometry.
+# Lengths are in meters and angles in degrees.
+id = "eight-foot-wpa"
+label = "8 ft WPA Pool"
+family = "pool"
+width = 1.1684
+length = 2.3368
+ball_diameter = 0.05715
+cushion_width = 0.0508
+cushion_height = 0.036576
+corner_pocket_width = 0.118
+corner_pocket_angle = 5.3
+corner_pocket_depth = 0.0417
+corner_pocket_radius = 0.062
+corner_jaw_radius = 0.02095
+side_pocket_width = 0.137
+side_pocket_angle = 7.14
+side_pocket_depth = 0.0685
+side_pocket_radius = 0.0645
+side_jaw_radius = 0.00795

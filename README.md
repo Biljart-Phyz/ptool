@@ -47,21 +47,31 @@ processes/languages:
 
 ```bash
 uv run ptool-server                       # default: http://127.0.0.1:8000
-uv run ptool-server --table-type billiard
 uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
 ```
 
-- `GET /table_config` — geometry + ball params (plain dict, `TableConfig.to_plain()`)
+- `GET /families` — list table families with labels
+- `GET /families/{family}/tables` — list table IDs and labels in a family
+- `GET /families/{family}/tables/{table_id}` — full table geometry, ball diameter,
+  bounds, and physics parameters
 - `POST /simulate` — `{"state": {...}, "strike": {...}}` in `from_plain` format → one
   `Outcome` as plain dict
 - `POST /simulate_batch` — `{"state": {...}, "strikes": [...]}` → list of `Outcome` dicts
 - `WS /events` — streaming outcome events / solver telemetry [TBD]
 
-`GET /table_config`, `POST /simulate`, and `POST /simulate_batch` accept an optional
-`table_type` query parameter: `pocket`, `billiard`, or `snooker`. For example,
-`GET /table_config?table_type=snooker` returns snooker geometry and ball parameters.
-Omitting it uses the server's startup table type (default `pocket`); an unsupported
-value returns HTTP 422. An explicit type creates a fresh engine for that request.
+Presets live in `config/families/{family}/{table_id}.toml`. Fetch the full detail
+for the selected table, for example `GET /families/carom/tables/table-top-carom`.
+Use its `table_id` on both simulation routes, for example
+`POST /simulate?table_id=table-top-carom`. A missing or unknown simulation
+`table_id` returns HTTP 422. A table detail request with an unknown ID or a
+mismatched family returns HTTP 404.
+
+Dimensions and ball diameter are in meters. Use the selected table's bounds to
+place ball centers. The origin is the table center. Viewed from the starting end,
+`+x` points right across the width and `+y` points away along the length. The
+adapter uses the same preset for the response and simulation. It passes half the
+configured diameter as Pooltool's ball radius and takes the other ball parameters
+from the family defaults.
 
 Auth is optional: set `--api-key` (or the `PTOOL_API_KEY` env var) and every endpoint
 requires it in the `X-API-Key` header. Host/port default to `PTOOL_HOST`/`PTOOL_PORT`
@@ -104,7 +114,7 @@ uv run ptool --watch shots.json   # replay every shot; esc advances to the next
 ## Tests
 
 ```bash
-uv run pytest         # 79 tests: API surface, CLI/watch, types, mapping, invariants, REST
+uv run pytest         # API surface, CLI/watch, types, mapping, invariants, REST
 uv run ruff check .   # lint
 ```
 

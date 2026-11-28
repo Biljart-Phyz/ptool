@@ -26,9 +26,6 @@ this project.
 
 ## Should
 
-- [ ] API must rename pooltool.pocket into pool and vice versa (people know pool better then pocket)
-- [ ] REST API should expose the `pool` name for table types (currently `pocket`,
-  `snooker`, and `billiard` are accepted).
 - [ ] REST API should expose game types: 8-ball, 9-ball, english, carom, 3 cushion, etc
 - [ ] REST API should list arguments
 - [ ] REST API should list response types ... no need to cast
@@ -43,13 +40,16 @@ this project.
 
 ## Would
 
-- [ ] **Custom table dimensions** — expose pooltool's `Table.from_table_specs(...)` so
-  solvers can simulate on non-default table sizes (e.g. a club's match 3-cushion or
-  carom table) via `POST /table_config` with explicit `length`, `width`, pocket/cushion
-  params, or a `POST /simulate` with a full `TableConfig` override. Requires extending
-  the pydantic models and the public API surface.
+- [ ] **Client-supplied table specs** — let clients send a full table spec with a
+  `POST /simulate` request for an unlisted table. Validate the family, playing
+  dimensions, cushion and pocket geometry, and ball diameter. Build a table for
+  that request and define how the API handles a request with both specs and a
+  preset ID.
 
 ## Done
+
+- [x] **Table presets** — browse `pool`, `snooker`, and `carom` under `/families`.
+  The table detail route and both simulation endpoints use the same preset.
 
 - [x] **Per-request table type** — `GET /table_config`, `POST /simulate`, and
   `POST /simulate_batch` accept `?table_type=pocket|snooker|billiard`; omitted uses

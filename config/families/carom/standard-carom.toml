@@ -1,0 +1,9 @@
+# Pooltool's default carom table. Lengths are in meters.
+id = "standard-carom"
+label = "Full Match Carom"
+family = "carom"
+width = 1.42
+length = 2.84
+ball_diameter = 0.0615
+cushion_width = 0.0508
+cushion_height = 0.037

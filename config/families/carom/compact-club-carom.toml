@@ -1,0 +1,10 @@
+# KNBB compact playing area with Pooltool's default carom cushion geometry.
+# Lengths are in meters.
+id = "compact-club-carom"
+label = "Compact Club Carom"
+family = "carom"
+width = 1.050
+length = 2.100
+ball_diameter = 0.0615
+cushion_width = 0.0508
+cushion_height = 0.037
