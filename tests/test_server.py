@@ -93,7 +93,8 @@ def test_table_config(client, family, table_id, table_type):
     assert config["family"] == family
     assert "table_type" not in config and "ball_radius" not in config
     expected = PyEngine(table_type=table_type).table_config().to_plain()
-    expected["ball_diameter"] = 2 * expected.pop("ball_radius")
+    default_diameter = 2 * expected.pop("ball_radius")
+    expected["ball_diameter"] = 0.0525 if family == "snooker" else default_diameter
     del expected["table_type"]
     for field, value in expected.items():
         assert config[field] == value

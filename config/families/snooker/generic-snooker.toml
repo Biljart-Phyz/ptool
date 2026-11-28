@@ -1,10 +1,11 @@
-# Pooltool's default snooker table. Lengths are in meters and angles in degrees.
+# Pooltool's default snooker geometry with the WPBSA ball diameter.
+# Lengths are in meters and angles in degrees.
 id = "generic-snooker"
 label = "Pooltool Generic Snooker"
 family = "snooker"
 width = 1.7465
 length = 3.5445
-ball_diameter = 0.0523875
+ball_diameter = 0.0525
 cushion_width = 0.03937
 cushion_height = 0.028
 corner_pocket_width = 0.083
