@@ -137,6 +137,8 @@ billiards.colostate.edu physical-properties FAQ; pooltool `objects/ball/params.p
 
 ## Workflow
 
+- Update the ptool version by one patch level in `pyproject.toml` and `uv.lock` before committing.
+- After each successful Git change, commit the files involved.
 - Scope engine-API changes to this repo; update root AGENTS/README contract wording if the
   public shape changes.
 - Run `uv run pytest` after any change; the "no pooltool leak" and JSON/float tests guard
