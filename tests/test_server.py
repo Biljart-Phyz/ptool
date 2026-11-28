@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from importlib.metadata import version
 from math import dist
 
 import pytest
@@ -30,6 +31,17 @@ def test_service_root(client):
     body = resp.json()
     assert body["service"] == "ptool"
     assert "/simulate" in "/".join(body["endpoints"])
+    assert "GET /status" in body["endpoints"]
+
+
+def test_status_reports_package_versions(client):
+    response = client.get("/status")
+    assert response.status_code == 200
+    assert response.json() == {
+        "version": version("ptool"),
+        "pooltool_version": version("pooltool-billiards"),
+    }
+    assert client.get("/openapi.json").json()["info"]["version"] == response.json()["version"]
 
 
 def test_load_environment_uses_file_without_overriding_process_environment(tmp_path):

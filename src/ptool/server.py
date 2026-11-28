@@ -25,6 +25,7 @@ import logging
 import os
 import time
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
@@ -244,7 +245,7 @@ def create_app(
     app = FastAPI(
         title="ptool engine",
         description="Python billiards engine (pooltool-backed). JSON only, pooltool-free.",
-        version="0.1.0",
+        version=version("ptool"),
         dependencies=dependencies,
     )
     if log_requests:
@@ -261,6 +262,7 @@ def create_app(
         return {
             "service": "ptool",
             "endpoints": [
+                "GET /status",
                 "GET /families",
                 "GET /families/{family}/tables",
                 "GET /families/{family}/tables/{table_id}",
@@ -268,6 +270,10 @@ def create_app(
                 "POST /simulate_batch",
             ],
         }
+
+    @app.get("/status")
+    def status() -> dict[str, str]:
+        return {"version": app.version, "pooltool_version": version("pooltool-billiards")}
 
     @app.get("/families")
     def families() -> list[FamilySummary]:

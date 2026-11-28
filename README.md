@@ -50,6 +50,8 @@ uv run ptool-server                       # default: http://127.0.0.1:8000
 uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
 ```
 
+- `GET /status` — report the installed ptool version as `version` and the installed
+  Pooltool version as `pooltool_version`
 - `GET /families` — list table families with labels
 - `GET /families/{family}/tables` — list table IDs and labels in a family
 - `GET /families/{family}/tables/{table_id}` — full table geometry, ball diameter,
