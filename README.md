@@ -75,6 +75,43 @@ adapter uses the same preset for the response and simulation. It passes half the
 configured diameter as Pooltool's ball radius and takes the other ball parameters
 from the family defaults.
 
+### Custom tables
+
+Use `POST /simulate?table_id=custom` with a `table` object in the request body.
+For example, this shot uses Tailuge's carom playing area and ball diameter:
+
+```json
+{
+  "table": {
+    "family": "carom",
+    "geometry": {"width": 1.512395, "length": 3.024790},
+    "ball": {"diameter": 0.0655}
+  },
+  "state": {"balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}}},
+  "strike": {"aim": [0.0, 1.0], "speed": 2.0}
+}
+```
+
+Both simulation routes accept `carom`, `pool`, or `snooker`. Supply the width,
+length, and ball diameter in meters. Carom also supports square dimensions.
+Optional geometry fields use the preset field names, including `cushion_width`
+and `cushion_height`. Pool and snooker also accept the `corner_pocket_*`,
+`side_pocket_*`, `corner_jaw_radius`, and `side_jaw_radius` fields. Pocket angles
+are in degrees. Other geometry values are in meters.
+
+Set `ball.mass` in kilograms and optionally supply `physics` fields `u_s`,
+`u_r`, `u_sp_proportionality`, `u_b`, `e_b`, `e_c`, `f_c`, and `g`. Omitted
+geometry, mass, and physics values inherit Pooltool's defaults for the family.
+The server's Pooltool resolver selects the collision models. Some models
+calculate their own coefficients, so a field such as `u_b` may affect only
+specific models. Invalid or unsupported fields return HTTP 422.
+
+The single-shot response is `{"table": {...}, "outcome": {...}}`. For
+`POST /simulate_batch?table_id=custom`, send one `table` alongside `state` and
+`strikes` and receive `{"table": {...}, "outcomes": [...]}`. The returned
+`table` includes the resolved geometry, mass, and physics parameters. Custom
+tables apply to one request. Named presets keep their existing response shapes.
+
 Auth is optional: set `--api-key` (or the `PTOOL_API_KEY` env var) and every endpoint
 requires it in the `X-API-Key` header. Host/port default to `PTOOL_HOST`/`PTOOL_PORT`
 (env) falling back to `127.0.0.1:8000`. The HTTP surface is JSON-serializable and

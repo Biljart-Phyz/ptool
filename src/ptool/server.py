@@ -35,11 +35,13 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from ptool.engine import PyEngine
 from ptool.presets import (
+    CUSTOM_TABLE_ID,
     FAMILY_LABELS,
+    CustomTable,
     Family,
     PresetConfig,
-    TablePreset,
     TableSummary,
     load_presets,
 )
@@ -80,11 +82,23 @@ class TableStateModel(BaseModel):
 class SimulateRequest(BaseModel):
     state: TableStateModel
     strike: StrikeModel
+    table: CustomTable | None = None
 
 
 class SimulateBatchRequest(BaseModel):
     state: TableStateModel
     strikes: list[StrikeModel]
+    table: CustomTable | None = None
+
+
+class CustomSimulateResponse(BaseModel):
+    table: CustomTable
+    outcome: Outcome
+
+
+class CustomSimulateBatchResponse(BaseModel):
+    table: CustomTable
+    outcomes: list[Outcome]
 
 
 class FamilySummary(BaseModel):
@@ -251,11 +265,19 @@ def create_app(
     if log_requests:
         app.add_middleware(_RequestLoggingMiddleware)
 
-    def preset_for_shot(table_id: str) -> TablePreset:
+    def engine_for_shot(
+        table_id: str, table: CustomTable | None
+    ) -> tuple[PyEngine, CustomTable | None]:
+        if table_id == CUSTOM_TABLE_ID:
+            if table is None:
+                raise HTTPException(status_code=422, detail="table is required for table_id=custom")
+            return table.build_engine()
+        if table is not None:
+            raise HTTPException(status_code=422, detail="table requires table_id=custom")
         preset = presets.get(table_id)
         if preset is None:
             raise HTTPException(status_code=422, detail=f"Unknown table_id '{table_id}'")
-        return preset
+        return preset.engine(), None
 
     @app.get("/")
     def root() -> dict:
@@ -296,27 +318,31 @@ def create_app(
             raise HTTPException(status_code=404, detail="Table not found in this family")
         return PresetConfig.from_preset(preset)
 
-    @app.post("/simulate")
-    def simulate(request: SimulateRequest, table_id: str) -> Outcome:
-        engine = preset_for_shot(table_id).engine()
+    @app.post("/simulate", response_model_exclude_none=True)
+    def simulate(request: SimulateRequest, table_id: str) -> Outcome | CustomSimulateResponse:
         try:
+            engine, table = engine_for_shot(table_id, request.table)
             outcome = engine.simulate(_to_state(request.state), _to_strike(request.strike))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if table is not None:
+            return CustomSimulateResponse(table=table, outcome=outcome)
         return outcome
 
-    @app.post("/simulate_batch")
+    @app.post("/simulate_batch", response_model_exclude_none=True)
     def simulate_batch(
         request: SimulateBatchRequest,
         table_id: str,
-    ) -> list[dict]:
-        engine = preset_for_shot(table_id).engine()
+    ) -> list[dict] | CustomSimulateBatchResponse:
         try:
+            engine, table = engine_for_shot(table_id, request.table)
             outcomes = engine.simulate_batch(
                 _to_state(request.state), [_to_strike(s) for s in request.strikes]
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if table is not None:
+            return CustomSimulateBatchResponse(table=table, outcomes=outcomes)
         return [_asdict(outcome) for outcome in outcomes]
 
     return app

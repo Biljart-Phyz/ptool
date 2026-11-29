@@ -85,6 +85,9 @@ tests/
   `GET /families/{family}/tables/{table_id}` returns the full table config.
   Simulation requests require `?table_id=...`. Both use presets from `config/families/`.
   Diameter is in meters and the adapter derives the radius for Pooltool.
+- Both simulation routes accept the reserved `?table_id=custom` with a request-scoped
+  `table` object. See README for the schema, family defaults, and the custom response
+  wrappers. Named preset calls keep their existing response shapes.
 - Importing `ptool.server` loads `.env` from the current working directory with
   `python-dotenv`, preserving existing process environment values. Explicit CLI
   options override their environment defaults. `.env` is ignored by Git.

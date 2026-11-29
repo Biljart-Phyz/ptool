@@ -57,18 +57,20 @@ class PyEngine:
         self._configure(default_specs_from_table_type(_TABLE_TYPE_MAP[table_type]))
 
     @classmethod
-    def _from_specs(cls, specs: TableSpecs, ball_diameter: float) -> PyEngine:
+    def _from_specs(
+        cls, specs: TableSpecs, ball_diameter: float, **ball_overrides: float
+    ) -> PyEngine:
         engine = cls.__new__(cls)
-        engine._configure(specs, ball_diameter)
+        engine._configure(specs, R=ball_diameter / 2, **ball_overrides)
         return engine
 
-    def _configure(self, specs: TableSpecs, ball_diameter: float | None = None) -> None:
+    def _configure(self, specs: TableSpecs, **ball_overrides: float) -> None:
         self._table_type = specs.table_type
         self._specs = specs
         self._table = pt.Table.from_table_specs(specs)
         self._ball_params = pt.BallParams.prebuilt(_BALL_PARAMS_MAP[self._table_type])
-        if ball_diameter is not None:
-            self._ball_params = evolve(self._ball_params, R=ball_diameter / 2)
+        if ball_overrides:
+            self._ball_params = evolve(self._ball_params, **ball_overrides)
 
     def table_config(self, ball_params: pt.BallParams | None = None) -> TableConfig:
         """Table geometry, ball params, and friction/restitution model."""

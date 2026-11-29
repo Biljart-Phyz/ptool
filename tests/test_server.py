@@ -18,6 +18,8 @@ from ptool.types import Strike, TableState
 
 SIMULATE = "/simulate?table_id=seven-foot-showood"
 SIMULATE_BATCH = "/simulate_batch?table_id=seven-foot-showood"
+CUSTOM = "/simulate?table_id=custom"
+CUSTOM_BATCH = "/simulate_batch?table_id=custom"
 
 
 @pytest.fixture(scope="session")
@@ -145,6 +147,118 @@ def test_simulate_requires_known_table_id(example_state, example_strike):
     payload = {"state": example_state.to_plain(), "strike": example_strike.to_plain()}
     assert client.post("/simulate", json=payload).status_code == 422
     assert client.post("/simulate?table_id=unknown", json=payload).status_code == 422
+
+
+@pytest.fixture
+def custom_shot():
+    return {
+        "table": {
+            "family": "carom",
+            "geometry": {"width": 1.0, "length": 1.0},
+            "ball": {"diameter": 0.0655},
+        },
+        "state": {
+            "balls": {
+                "cue": {"id": "cue", "pos": [0.0, -0.3]},
+                "red": {"id": "red", "pos": [0.0, 0.12]},
+            },
+        },
+        "strike": {"aim": [0, 1], "speed": 1.2},
+    }
+
+
+def test_custom_carom_square_uses_requested_diameter(client, custom_shot):
+    response = client.post(CUSTOM, json=custom_shot)
+    assert response.status_code == 200, response.text
+    table, outcome = (response.json()[field] for field in ("table", "outcome"))
+    assert table["family"] == "carom"
+    assert table["geometry"] == {
+        "width": 1.0,
+        "length": 1.0,
+        "cushion_width": 0.0508,
+        "cushion_height": 0.037,
+    }
+    assert table["ball"] == {"diameter": 0.0655, "mass": 0.210}
+    assert table["physics"] == {
+        "u_s": 0.2,
+        "u_r": 0.01,
+        "u_sp_proportionality": 4 / 9,
+        "u_b": 0.05,
+        "e_b": 0.95,
+        "e_c": 0.85,
+        "f_c": 0.15,
+        "g": 9.81,
+    }
+    contact = next(event for event in outcome["events"] if event["type"] == "ball_ball")
+    positions = [
+        next(pos for t, pos in outcome["terminal_state"][ball]["path"] if t == contact["time"])
+        for ball in ("cue", "red")
+    ]
+    assert dist(*positions) == pytest.approx(0.0655, abs=2e-6)
+
+
+def test_custom_tailuge_batch_resolves_overrides_and_matches_single(client, custom_shot):
+    table = custom_shot["table"]
+    table["geometry"].update(width=1.512395, length=3.024790, cushion_height=0.04)
+    baseline = client.post(CUSTOM, json=custom_shot)
+    assert baseline.status_code == 200, baseline.text
+    table["ball"]["mass"] = 0.22
+    table["physics"] = {"u_s": 0.3, "u_r": 0.02}
+    single = client.post(CUSTOM, json=custom_shot)
+    assert single.status_code == 200, single.text
+    batch = client.post(
+        CUSTOM_BATCH,
+        json={"table": table, "state": custom_shot["state"], "strikes": [custom_shot["strike"]]},
+    )
+    assert batch.status_code == 200, batch.text
+    resolved = single.json()["table"]
+    assert resolved["geometry"] == {**table["geometry"], "cushion_width": 0.0508}
+    assert resolved["ball"] == table["ball"]
+    assert resolved["physics"] == {**baseline.json()["table"]["physics"], **table["physics"]}
+    assert single.json()["outcome"] != baseline.json()["outcome"]
+    assert batch.json() == {"table": resolved, "outcomes": [single.json()["outcome"]]}
+    assert client.get("/families/carom/tables/custom").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("family", "u_s", "mass"), [("pool", 0.2, 0.170097), ("snooker", 0.5, 0.14)]
+)
+def test_custom_pocket_tables_resolve_family_defaults(client, custom_shot, family, u_s, mass):
+    table = custom_shot["table"]
+    table["family"] = family
+    table["geometry"]["corner_pocket_width"] = 0.10
+    response = client.post(CUSTOM, json=custom_shot)
+    assert response.status_code == 200, response.text
+    resolved = response.json()["table"]
+    assert resolved["ball"]["mass"] == mass
+    assert resolved["physics"]["u_s"] == u_s
+    assert resolved["geometry"]["corner_pocket_width"] == 0.10
+    assert resolved["geometry"]["side_pocket_width"] > 0
+
+
+@pytest.mark.parametrize(
+    ("section", "field", "value"),
+    [
+        ("geometry", "width", -1),
+        ("geometry", "corner_pocket_width", 0.10),
+        ("ball", "diameter", 1.0),
+        ("ball", "mass", "inf"),
+        ("physics", "u_r", 0),
+        ("physics", "e_c", 1.1),
+        ("physics", "rolling_resistance", 0.01),
+    ],
+)
+def test_invalid_custom_table_settings_return_422(client, custom_shot, section, field, value):
+    custom_shot["table"].setdefault(section, {})[field] = value
+    response = client.post(CUSTOM, json=custom_shot)
+    assert response.status_code == 422
+    assert field in response.text
+
+
+def test_custom_table_requires_query_and_body_to_agree(client, custom_shot):
+    assert client.post(SIMULATE, json=custom_shot).status_code == 422
+    del custom_shot["table"]
+    assert client.post(CUSTOM, json=custom_shot).status_code == 422
 
 
 def test_simulate_response_is_pure_json(client, example_state, example_strike):
