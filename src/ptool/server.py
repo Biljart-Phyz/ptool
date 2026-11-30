@@ -380,6 +380,9 @@ def main() -> None:
         api_key=args.api_key,
         log_requests=args.log_requests,
     )
+    logging.getLogger("ptool.server").info(
+        "Starting ptool %s (pooltool-billiards %s)", app.version, version("pooltool-billiards")
+    )
     uvicorn.run(app, host=args.host, port=args.port)
 
 

@@ -25,7 +25,7 @@ A Git checkout also works if you use Git to deploy updates.
 | `src/` | Application code |
 | `config/` | Table presets |
 
-To collect those files, run `./bin/build.bash` from the source checkout. It reads
+To collect those files, run `bash ./bin/build.bash` from the source checkout. It reads
 the project version and creates `stage/ptool-<version>/`. Copy that directory to
 Debian. The script preserves existing version directories. Use a new version for
 a new release, or move the old staged directory aside to rebuild the same version.
