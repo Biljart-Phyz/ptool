@@ -3,9 +3,19 @@
 ptool wraps Pooltool's billiards simulator in an HTTP JSON API. Send the starting ball
 positions and a cue strike to get the shot's events, final ball states, and trajectories.
 
-## Start the server
+## Check that Pooltool runs
 
-Start the server from this directory with uv installed. [Install uv](https://docs.astral.sh/uv/).
+With [uv](https://docs.astral.sh/uv/) installed, run this from the ptool directory.
+
+```sh
+uv run ptool
+```
+
+The command prints the example shot's outcome and lists ball `1` under `potted`.
+To see the same shot in the Pooltool viewer, run `uv run ptool --watch`. Press Esc
+to close the viewer.
+
+## Start the server
 
 ```sh
 uv run ptool-server
@@ -150,5 +160,5 @@ geometry, mass, and physics parameters.
 - When the server is configured with `PTOOL_API_KEY` or `--api-key`, include
   `X-API-Key` on API requests. A missing or invalid key returns HTTP 401.
 
-See [CONTRIBUTE.md](CONTRIBUTE.md) for server configuration, Python usage, the local
-viewer, and development commands.
+See [CONTRIBUTE.md](CONTRIBUTE.md) for replaying shots from a file, server configuration,
+Python usage, and development commands.
