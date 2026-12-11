@@ -3,9 +3,21 @@
 ptool wraps Pooltool's billiards simulator in an HTTP JSON API. Send the starting ball
 positions and a cue strike to get the shot's events, final ball states, and trajectories.
 
-## Check that Pooltool runs
+## Install
 
-With [uv](https://docs.astral.sh/uv/) installed, run this from the ptool directory.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then clone ptool
+and install its dependencies.
+
+```sh
+git clone git@github.com:Biljart-Phyz/ptool.git
+cd ptool
+uv sync
+```
+
+`uv sync` creates the project's virtual environment and installs Pooltool and its
+dependencies, including Panda3D. Run the remaining commands from the ptool directory.
+
+## Check that Pooltool runs
 
 ```sh
 uv run ptool
