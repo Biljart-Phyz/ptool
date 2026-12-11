@@ -1,84 +1,111 @@
 # ptool
 
-The Python billiards engine — an API wrapper around `pooltool-billiards`.
+ptool wraps Pooltool's billiards simulator in an HTTP JSON API. Send the starting ball
+positions and a cue strike to get the shot's events, final ball states, and trajectories.
 
-ptool implements the **engine API** (see the root `README.md` / `AGENTS.md` contract):
-solvers (`genetic`, `search`) call `ptool.simulate(state, strike)` and
-`ptool.table_config()`; nothing of pooltool leaks past this package's public surface.
+## Start the server
 
-## Engine API
+Start the server from this directory with uv installed. [Install uv](https://docs.astral.sh/uv/).
 
-```python
-from ptool import PyEngine
-from ptool.types import BallState, TableState, Strike, Spin
-
-engine = PyEngine()  # "pocket" | "billiard" | "snooker"
-cfg = engine.table_config()  # geometry + ball params, SI units
-
-state = TableState(
-    cue_ball_id="cue",
-    balls={"cue": BallState("cue", (-0.2, -0.3)), "1": BallState("1", (0.1, 0.2))},
-)
-outcome = engine.simulate(
-    state, Strike(aim=(0.3, 0.9), speed=3.0, spin=Spin(english=0.0, follow=0.0))
-)
+```sh
+uv run ptool-server
 ```
 
-The table type selects pooltool's matching ball preset for both simulation and
-`table_config()`: `pocket` uses `POOL_GENERIC`, `billiard` uses `BILLIARD_GENERIC`,
-and `snooker` uses `SNOOKER_GENERIC`. Mass, radius, friction, and restitution follow
-that preset. Positions are in meters relative to the table center; use the bounds
-in `cfg` to place balls on the cloth.
+- Open [the API root](http://127.0.0.1:8000/) for the list of available API routes.
+- Open [Swagger UI](http://127.0.0.1:8000/docs) to inspect schemas and try requests.
+  The [OpenAPI document](http://127.0.0.1:8000/openapi.json) is also available as JSON.
+- Use [`GET /status`](http://127.0.0.1:8000/status) to check the running `version` and
+  `pooltool_version`.
 
-- `Strike`: `aim` (unit direction on cloth), `speed` (m/s, cue impact), `spin`
-  (`english` -1..1, `follow` -1..1), `elevation` (radians).
-- `Outcome`: ordered `events` (type, time, ids, balls) + `terminal_state` per ball
-  (position, velocity, motion, pocketed, sampled path); shortcut `outcome.potted`.
-- All types are frozen dataclasses with plain tuples — solver-friendly, JSON-serializable.
-  Each input type round-trips through `to_plain()` / `from_plain()` (e.g. `Strike`,
-  `TableState`) for files and the REST surface.
-- `simulate_batch(state, strikes) -> [Outcome]`: bulk evaluation for solver workloads —
-  runs `simulate` for each strike against the same state, one outcome per strike in order.
+## Pick a table
 
-## REST API
+ptool ships with predefined carom, pool, and snooker tables. List the families, list the
+tables in a family, then fetch the selected table's geometry, bounds, ball diameter,
+and physics parameters.
 
-FastAPI surface over `PyEngine` (WebSocket-capable) so solvers can run in separate
-processes/languages:
-
-```bash
-uv run ptool-server                       # default: http://127.0.0.1:8000
-uv run ptool-server --host 0.0.0.0 --port 9000 --api-key secret
+```sh
+curl -fsS http://127.0.0.1:8000/families
+curl -fsS http://127.0.0.1:8000/families/carom/tables
+curl -fsS http://127.0.0.1:8000/families/carom/tables/table-top-carom
 ```
 
-- `GET /status` — report the installed ptool version as `version` and the installed
-  Pooltool version as `pooltool_version`
-- `GET /families` — list table families with labels
-- `GET /families/{family}/tables` — list table IDs and labels in a family
-- `GET /families/{family}/tables/{table_id}` — full table geometry, ball diameter,
-  bounds, and physics parameters
-- `POST /simulate` — `{"state": {...}, "strike": {...}}` in `from_plain` format → one
-  `Outcome` as plain dict
-- `POST /simulate_batch` — `{"state": {...}, "strikes": [...]}` → list of `Outcome` dicts
-- `WS /events` — streaming outcome events / solver telemetry [TBD]
+Pass the selected `table_id` as a query parameter on both simulation routes. Ball
+positions are center coordinates `[x, y]` in meters, with the origin at the table center.
+Viewed from the starting end, `+x` points right across the width and `+y` points away
+along the length. Use the table's `x_min`, `x_max`, `y_min`, and `y_max` to place the balls.
 
-Presets live in `config/families/{family}/{table_id}.toml`. Fetch the full detail
-for the selected table, for example `GET /families/carom/tables/table-top-carom`.
-Use its `table_id` on both simulation routes, for example
-`POST /simulate?table_id=table-top-carom`. A missing or unknown simulation
-`table_id` returns HTTP 422. A table detail request with an unknown ID or a
-mismatched family returns HTTP 404.
+## Simulate a shot
 
-Dimensions and ball diameter are in meters. Use the selected table's bounds to
-place ball centers. The origin is the table center. Viewed from the starting end,
-`+x` points right across the width and `+y` points away along the length. The
-adapter uses the same preset for the response and simulation. It passes half the
-configured diameter as Pooltool's ball radius and takes the other ball parameters
-from the family defaults.
+This sends the cue ball from the center of the built-in table-top carom table toward
+the far cushion.
 
-### Custom tables
+```sh
+curl -fsS 'http://127.0.0.1:8000/simulate?table_id=table-top-carom' \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "state": {
+      "balls": {"cue": {"id": "cue", "pos": [0.0, 0.0]}}
+    },
+    "strike": {"aim": [0.0, 1.0], "speed": 0.5}
+  }'
+```
 
-Use `POST /simulate?table_id=custom` with a `table` object in the request body.
-For example, this shot uses Tailuge's carom playing area and ball diameter:
+`state.balls` is keyed by ball ID. Set `state.cue_ball_id` if the cue ball ID differs
+from the default `"cue"`. Each ball can optionally supply `vel` as `[vx, vy, vz]` in m/s.
+`aim` is a unit direction on the cloth and `speed` is the cue stick's impact speed in
+m/s. Optional `spin.english` and `spin.follow` each range from −1 to +1. Positive
+English strikes left of center, and positive follow strikes above center. Cue
+`elevation` is in radians. Spin and elevation default to zero.
+
+### Read the response
+
+Here is the response for that shot, with numbers rounded for readability.
+
+```json
+{
+  "events": [
+    {"type": "stick_ball", "time": 0.0, "ids": ["cue_stick", "cue"], "balls": ["cue"]},
+    {"type": "sliding_rolling", "time": 0.106266, "ids": ["cue"], "balls": ["cue"]},
+    {"type": "ball_linear_cushion", "time": 0.955643, "ids": ["cue", "9"], "balls": ["cue"]},
+    {"type": "sliding_rolling", "time": 1.021802, "ids": ["cue"], "balls": ["cue"]},
+    {"type": "rolling_stationary", "time": 2.728632, "ids": ["cue"], "balls": ["cue"]}
+  ],
+  "terminal_state": {
+    "cue": {
+      "pos": [0.0, 0.315538],
+      "vel": [0.0, 0.0, 0.0],
+      "pocketed": false,
+      "motion": "stationary",
+      "path": [
+        [0.0, [0.0, 0.0]],
+        [0.0, [0.0, 0.0]],
+        [0.106266, [0.0, 0.066468]],
+        [0.955643, [0.0, 0.473805]],
+        [1.021802, [0.0, 0.458434]],
+        [2.728632, [0.0, 0.315538]],
+        [2.728632, [0.0, 0.315538]]
+      ]
+    }
+  }
+}
+```
+
+- `events` are ordered by time in seconds. `ids` contains all participants, such as a
+  ball and a cushion. `balls` contains the participating ball IDs.
+- `terminal_state` is keyed by ball ID. Each `path` sample has the form
+  `[time, [x, y]]`, in seconds and meters. Timestamps can repeat. Use `pocketed` to
+  identify balls that ended in a pocket.
+
+### Send a batch
+
+Post to `/simulate_batch?table_id=table-top-carom` with the same `state` and a
+`strikes` array in place of `strike`. Each strike starts from the supplied state.
+The response is a JSON array with one outcome per strike, in input order.
+
+## Use a custom table
+
+Set `table_id=custom` and add a `table` object alongside `state` and `strike` or
+`strikes`. For example, this uses Tailuge's carom dimensions.
 
 ```json
 {
@@ -92,85 +119,36 @@ For example, this shot uses Tailuge's carom playing area and ball diameter:
 }
 ```
 
-Both simulation routes accept `carom`, `pool`, or `snooker`. Supply the width,
-length, and ball diameter in meters. Carom also supports square dimensions.
-Optional geometry fields use the preset field names, including `cushion_width`
-and `cushion_height`. Pool and snooker also accept the `corner_pocket_*`,
-`side_pocket_*`, `corner_jaw_radius`, and `side_jaw_radius` fields. Pocket angles
-are in degrees. Other geometry values are in meters.
+Choose `carom`, `pool`, or `snooker` and supply the playing width, length, and ball
+diameter in meters. Carom also supports square dimensions. Pooltool supplies
+family defaults for omitted geometry, mass, and physics values.
+Geometry uses meters and pocket angles use degrees. Ball mass is in kilograms.
+See Swagger UI for the accepted fields. The selected Pooltool collision model
+determines which physics overrides it uses.
 
-Set `ball.mass` in kilograms and optionally supply `physics` fields `u_s`,
-`u_r`, `u_sp_proportionality`, `u_b`, `e_b`, `e_c`, `f_c`, and `g`. Omitted
-geometry, mass, and physics values inherit Pooltool's defaults for the family.
-The server's Pooltool resolver selects the collision models. Some models
-calculate their own coefficients, so a field such as `u_b` may affect only
-specific models. Invalid or unsupported fields return HTTP 422.
+A custom table applies to one request. Single-shot responses wrap the result as
+`{"table": {...}, "outcome": {...}}`. Batch responses use
+`{"table": {...}, "outcomes": [...]}`. The returned `table` includes the resolved
+geometry, mass, and physics parameters.
 
-The single-shot response is `{"table": {...}, "outcome": {...}}`. For
-`POST /simulate_batch?table_id=custom`, send one `table` alongside `state` and
-`strikes` and receive `{"table": {...}, "outcomes": [...]}`. The returned
-`table` includes the resolved geometry, mass, and physics parameters. Custom
-tables apply to one request. Named presets keep their existing response shapes.
+## Errors and authentication
 
-Auth is optional: set `--api-key` (or the `PTOOL_API_KEY` env var) and every endpoint
-requires it in the `X-API-Key` header. Host/port default to `PTOOL_HOST`/`PTOOL_PORT`
-(env) falling back to `127.0.0.1:8000`. The HTTP surface is JSON-serializable and
-pooltool-free, same as the import API.
+- Simulation requests with a missing or unknown `table_id`, or invalid inputs,
+  return HTTP 422. Omitting `table_id` produces this response.
 
-The server loads `.env` from the current working directory when its module is
-imported. Existing process environment variables take precedence, and explicit CLI
-options override their environment defaults. For example:
+  ```json
+  {
+    "detail": [
+      {"type": "missing", "loc": ["query", "table_id"], "msg": "Field required", "input": null}
+    ]
+  }
+  ```
 
-```dotenv
-PTOOL_HOST=127.0.0.1
-PTOOL_PORT=9000
-PTOOL_API_KEY=replace-me
-PTOOL_LOG_REQUESTS=false
-```
+  An unknown ID returns a string in `detail`, such as
+  `{"detail": "Unknown table_id 'unknown'"}`.
+- Fetching an unknown table or using the wrong family for a table returns HTTP 404.
+- When the server is configured with `PTOOL_API_KEY` or `--api-key`, include
+  `X-API-Key` on API requests. A missing or invalid key returns HTTP 401.
 
-`.env` is ignored by Git. Keep actual API keys out of committed files.
-
-## Batch evaluation
-
-Solvers sweep a large strike space; `PyEngine.simulate_batch(state, strikes)` amortizes
-overhead. Engine-side batching + solver-side concurrency compose (see root
-`AGENTS.md` performance contract).
-
-## Smoke test and watch
-
-```bash
-uv run ptool          # simulates the classic pooltool example shot (pots ball "1")
-uv run ptool --watch  # opens the pooltool viewer on the example shot (esc exits)
-```
-
-`--watch` also takes a JSON file of shots (a list of `{"state": ..., "strike": ...}`
-dicts in `from_plain` format) and plays each sequentially:
-
-```bash
-uv run ptool --watch shots.json   # replay every shot; esc advances to the next
-```
-
-## Tests
-
-```bash
-uv run pytest         # API surface, CLI/watch, types, mapping, invariants, REST
-uv run ruff check .   # lint
-```
-
-Tests assert only that **ptool's API runs against pooltool** — public surface, value
-types (frozen, JSON-serializable, no pooltool leaks), correct strike->pooltool mapping
-(aim/speed/spin/elevation all wired), determinism, and gross sanity (example shot pots
-ball "1", untouched balls stay put). Pooltool's own physics fidelity is not re-tested.
-
-## Setup notes
-
-Seems not to work with `pixi`.
-
-```bash
-uv init
-uv add pooltool-billiards --index https://archive.panda3d.org/
-```
-
-But we had to edit `.python-version` lowering to `3.12`.
-
-Guess `uv init` has option to init with lower python version.
+See [CONTRIBUTE.md](CONTRIBUTE.md) for server configuration, Python usage, the local
+viewer, and development commands.
